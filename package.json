@@ -17,5 +17,7 @@
   },
   "overrides": {
     "katex": "0.19.8"
-  }
+  },
+  "license": "MIT",
+  "author": "Guillaume Barré"
 }
