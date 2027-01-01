@@ -61,6 +61,7 @@ npm test       # nécessite Google Chrome et un accès à jsDelivr
 | `js/view3d.js` | Vue 2,5D : lumière, caméra et animation |
 | `js/terrain3d.js`, `js/tracked.js` | Terrain destructible en volume |
 | `js/models3d.js`, `js/arms3d.js` | Légumes, jardin et armes en volume |
+| `js/scenery3d.js` | Champignons, pots et panneaux, entamés par les explosions |
 | `js/rng.js`, `js/audio.js` | Hasard à graine et sons |
 
 ## Publication

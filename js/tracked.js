@@ -15,6 +15,8 @@ export class TrackedWorld extends World {
     // Grass only grows where the surface was there from the start.
     this.turf = new Uint8Array(W * H);
     this.burn = new Uint8Array(W * H);
+    // Half-size picture of the craters, to cut the scenery models.
+    this.carved = new Uint8Array((W / 2) * (H / 2));
     for (let x = 0; x < W; x += 1) {
       let depth = 0;
       const limit = 8 + Math.round(Math.sin(x / 7) * 1.5 + Math.sin(x / 3.1));
@@ -28,6 +30,7 @@ export class TrackedWorld extends World {
 
   carve(x, y, r) {
     super.carve(x, y, r);
+    this.bite(x / 2, y / 2, r / 2);
     // Scorch a thin ring around the crater.
     const edge = r + 9;
     const y1 = Math.min(H - 1, Math.floor(y + edge));
@@ -38,6 +41,18 @@ export class TrackedWorld extends World {
       if (to >= from) this.burn.fill(1, from, to + 1);
     }
     this.dirty.push([x - edge, y - edge, edge * 2, edge * 2]);
+  }
+
+  bite(x, y, r) {
+    const w = W / 2;
+    const rim = r + 4;
+    for (let iy = Math.max(0, Math.floor(y - rim)); iy < y + rim && iy < H / 2; iy += 1) {
+      for (let ix = Math.max(0, Math.floor(x - rim)); ix < x + rim && ix < w; ix += 1) {
+        const far = Math.hypot(ix - x, iy - y) - r;
+        const v = far <= 0 ? 255 : Math.max(0, 118 * (1 - far / 4));
+        if (v > this.carved[iy * w + ix]) this.carved[iy * w + ix] = v;
+      }
+    }
   }
 
   dig(x, y, w, h) {

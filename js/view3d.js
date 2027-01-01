@@ -7,15 +7,16 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { G } from './game.js';
 import { W } from './world.js';
 import {
-  PLANK, PROP, ROCK, SOIL,
+  PLANK, ROCK, SOIL,
 } from './tracked.js';
+import { Scenery } from './scenery3d.js';
 import {
   bag, bug, crate, crown, goldSeed, weaponMesh,
 } from './arms3d.js';
 import { BACK, FRONT, Terrain3D } from './terrain3d.js';
 import {
-  MOODS, bell, bricks, garden, gate, greenhouse, hatchPot, makeSprout, nettles,
-  sproutParts,
+  MOODS, bell, bloom, bricks, garden, gate, greenhouse, hatchPot, makeSprout, nettles,
+  relic, sproutParts,
 } from './models3d.js';
 import { drawRole } from './render.js';
 
@@ -66,7 +67,7 @@ export class View3D {
     );
     const area = [Math.max(0, x0 - 40), y0 - 60, Math.min(W - 1, x1 + 40), 956];
     this.terrain = new Terrain3D(world, area);
-    this.scenery = world.ink ? new Terrain3D(world, area, PROP) : null;
+    this.scenery = world.items?.length ? new Scenery(world) : null;
     if (this.scenery) scene.add(this.scenery.group);
     scene.add(this.terrain.group, bricks(level.map || [], isRock, FRONT + 2, BACK - 2));
     this.garden = garden(theme, [x0, x1], G.water - 80);
@@ -100,6 +101,8 @@ export class View3D {
     this.flakes = this.mood.winter ? this.snow([x0, y0, x1, y1]) : null;
     this.grow(world, [x0 - 30, y0 - 20, x1 + 30]);
     this.pebbles(world, [x0, y0, x1, y1]);
+    this.meadow();
+    this.relics(world, [x0, y0, x1, y1]);
     this.water();
 
     const wood = new THREE.MeshStandardMaterial({ roughness: 0.7 });
@@ -205,7 +208,7 @@ export class View3D {
         if (!world.turf[i] || world.mask[i] !== SOIL || world.mask[i - W]) continue;
         // Leave steep flanks bare.
         if (!world.mask[i + 6 * W - 4] || !world.mask[i + 6 * W + 4]) continue;
-        for (let k = 0; k < 4; k += 1) {
+        for (let k = 0; k < 6; k += 1) {
           const z = k
             ? BACK + Math.random() * (FRONT - 4 - BACK)
             : FRONT - 6 + Math.random() * 4;
@@ -256,6 +259,60 @@ export class View3D {
     this.grass.receiveShadow = true;
     this.grass.frustumCulled = false;
     this.scene.add(this.grass);
+  }
+
+  // Flowers, mostly behind the walking line.
+  meadow() {
+    this.extras = [];
+    if (this.mood.winter) return;
+    const places = this.grassSpots.filter(([, , z]) => z < -22 && z > BACK + 8);
+    for (const [kind, share] of [['daisy', 0.022], ['poppy', 0.012], ['tulip', 0.01]]) {
+      // Red flowers would hide the red sprouts of the evacuation.
+      const shown = kind !== 'poppy' || this.scenery;
+      const spots = shown ? places.filter(() => Math.random() < share) : [];
+      if (!spots.length) continue;
+      const mesh = new THREE.InstancedMesh(
+        bloom(kind), sproutParts().green, spots.length,
+      );
+      const q = new THREE.Quaternion();
+      const up = new THREE.Vector3(0, 1, 0);
+      spots.forEach(([x, y, z], i) => {
+        const s = 0.8 + Math.random() * 0.6;
+        q.setFromAxisAngle(up, (Math.random() - 0.5) * 1.4);
+        mesh.setMatrixAt(i, new THREE.Matrix4().compose(
+          new THREE.Vector3(x, -y - 1, z), q, new THREE.Vector3(s, s, s),
+        ));
+      });
+      mesh.castShadow = true;
+      mesh.frustumCulled = false;
+      this.scene.add(mesh);
+      this.extras.push({ mesh, spots, r: 0 });
+    }
+  }
+
+  relics(world, [x0, y0, x1, y1]) {
+    for (const kind of ['bone', 'shell']) {
+      const spots = [];
+      for (let i = 0; i < 160 && spots.length < (x1 - x0) / 420; i += 1) {
+        const x = Math.round(x0 + Math.random() * (x1 - x0));
+        const y = Math.round(y0 + 60 + Math.random() * (y1 - y0 - 60));
+        const deep = [[-22, 0], [22, 0], [0, -34], [0, 16]].every(([dx, dy]) => (
+          world.mask[(y + dy) * W + x + dx] === SOIL
+        ));
+        if (deep && y < G.water - 20) spots.push([x, y]);
+      }
+      if (!spots.length) continue;
+      const mesh = new THREE.InstancedMesh(
+        relic(kind), sproutParts().green, spots.length,
+      );
+      spots.forEach(([x, y], i) => mesh.setMatrixAt(i, new THREE.Matrix4()
+        .makeRotationZ(Math.random() * 3).setPosition(x, -y, FRONT + 0.6)));
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      this.scene.add(mesh);
+      this.extras.push({ mesh, spots, r: 9 });
+    }
   }
 
   pebbles(world, [x0, y0, x1, y1]) {
@@ -781,7 +838,7 @@ export class View3D {
     const holes = world.dirty.splice(0);
     if (holes.length) {
       this.terrain.refresh(holes);
-      this.scenery?.refresh(holes);
+      this.scenery?.refresh();
       const solid = (x, y) => world.mask[Math.round(y) * W + Math.round(x)];
       const near = (x, y, pad) => holes.some(
         ([hx, hy, hw, hh]) => x > hx - pad && x < hx + hw + pad
@@ -797,6 +854,13 @@ export class View3D {
         if (gone) this.stones.setMatrixAt(i, HIDDEN);
       });
       this.stones.instanceMatrix.needsUpdate = true;
+      for (const { mesh, spots, r } of this.extras) {
+        spots.forEach(([x, y], i) => {
+          const kept = r ? solid(x - r, y) && solid(x + r, y) : solid(x, y + 1);
+          if (near(x, y, r + 1) && !kept) mesh.setMatrixAt(i, HIDDEN);
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+      }
     }
     if (holes.length || this.laid !== world.planks.length) {
       this.laid = world.planks.length;

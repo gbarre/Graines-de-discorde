@@ -482,13 +482,13 @@ export function garden(theme, [x0, x1], ground) {
   const m = new THREE.Matrix4();
   for (let i = 0; i < posts; i += 1) {
     m.makeRotationZ((Math.random() - 0.5) * 0.03);
-    m.setPosition(middle - wide / 2 + i * 46, -ground - 20, -230);
+    m.setPosition(middle - wide / 2 + i * 46, -ground - 20, -300);
     fence.setMatrixAt(i, m);
   }
   fence.receiveShadow = true;
   for (const y of [70, 190]) {
     const rail = new THREE.Mesh(new THREE.BoxGeometry(wide, 14, 6), white);
-    rail.position.set(middle, -ground - 20 + y, -236);
+    rail.position.set(middle, -ground - 20 + y, -306);
     group.add(rail);
   }
   group.add(fence);
@@ -500,7 +500,7 @@ export function garden(theme, [x0, x1], ground) {
   )));
   const head = mergeGeometries([
     ring, ball(17, '#6b3d1e', 0, 0, 1, 1, 1, 0.45),
-    paint(new THREE.CylinderGeometry(2.6, 3.4, 240, 8).translate(0, -125, -4), '#3f8a35'),
+    paint(new THREE.CylinderGeometry(2.6, 3.6, 460, 8).translate(0, -235, -4), '#3f8a35'),
     ball(20, '#4da03a', 22, -80, 0, 1.1, 0.35, 0.3),
     ball(20, '#57ab42', -22, -120, 0, 1.1, 0.35, 0.3),
   ]);
@@ -514,7 +514,7 @@ export function garden(theme, [x0, x1], ground) {
     m.compose(
       new THREE.Vector3(
         middle - wide / 2 + (i + Math.random() * 0.7) * 120,
-        -ground + 190 + Math.random() * 110, -185 - Math.random() * 25,
+        -ground + 190 + Math.random() * 110, -225 - Math.random() * 35,
       ),
       new THREE.Quaternion().setFromEuler(
         e.set(0.1, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.2),
@@ -540,15 +540,21 @@ export function garden(theme, [x0, x1], ground) {
   });
 
   const puff = new THREE.MeshStandardMaterial({
-    color: mood.night ? '#4d6f9c' : '#e3e9ea', emissive: theme.cloud, emissiveIntensity: 0.1, roughness: 1,
+    color: mood.night ? '#4d6f9c' : '#f1f5f6', emissive: theme.cloud, emissiveIntensity: 0.34, roughness: 1,
   });
   const clouds = new THREE.Group();
   for (let i = 0; i < 14; i += 1) {
-    const lumps = Array.from({ length: 7 }, (_, k) => new THREE.SphereGeometry(
-      34 + Math.random() * 30, 20, 14,
-    ).scale(1, 0.72, 0.8).translate(
-      (k - 3) * 38, Math.random() * 26, Math.random() * 40,
-    ));
+    // Large puffs on a flat base, dressed with many small ones.
+    const lumps = Array.from({ length: 26 }, (_, k) => {
+      const big = k < 6;
+      const along = big ? (k - 2.5) * 40 : (Math.random() - 0.5) * 260;
+      const rise = Math.max(0, 1 - (along / 150) ** 2);
+      const size = big ? 30 + rise * 34 : 14 + Math.random() * 20;
+      return new THREE.SphereGeometry(size, 18, 12).scale(1, 0.82, 0.8).translate(
+        along, big ? size * 0.5 : 8 + Math.random() * 62 * rise,
+        big ? 0 : (Math.random() - 0.3) * 60,
+      );
+    });
     const cloud = new THREE.Mesh(mergeGeometries(lumps), puff);
     cloud.position.set(
       middle - 1500 + (i % 7) * 440 + (i > 6 ? 200 : 0),
@@ -559,4 +565,53 @@ export function garden(theme, [x0, x1], ground) {
   }
   group.add(clouds);
   return { group, clouds };
+}
+
+// Small plants for the meadow, one unit being one level pixel.
+export function bloom(kind) {
+  const parts = [paint(
+    new THREE.CylinderGeometry(0.4, 0.6, 15, 5).translate(0, 7.5, 0), '#3f8f35',
+  )];
+  for (const turn of [0.4, 2.6, 4.6]) {
+    parts.push(paint(leaf(8, 1.3, 0.8).rotateY(turn), '#57ab42'));
+  }
+  if (kind === 'daisy') {
+    for (let k = 0; k < 9; k += 1) {
+      parts.push(ball(1, '#ffffff', 2.9, 0, 0, 2.1, 0.45, 1).rotateY((k / 9) * 6.283)
+        .rotateX(0.7).translate(0, 15.4, 0));
+    }
+    parts.push(ball(1.7, '#ffc21a', 0, 15.9, 0.4, 1, 0.8, 1));
+  } else if (kind === 'poppy') {
+    for (let k = 0; k < 4; k += 1) {
+      parts.push(ball(1, '#f0442e', 2.3, 0.7, 0, 2.8, 1, 2.6).rotateY(k * 1.57)
+        .rotateX(0.5).translate(0, 15, 0));
+    }
+    parts.push(ball(1.2, '#2a1420', 0, 16.4, 0.6));
+  } else {
+    for (let k = 0; k < 3; k += 1) {
+      parts.push(ball(1, k ? '#b06be0' : '#c98bf0', 1, 0, 0, 1.9, 3.4, 1.9)
+        .rotateY(k * 2.1).translate(0, 17, 0));
+    }
+  }
+  return mergeGeometries(parts);
+}
+
+// Finds from another age, seen in the cut of the soil.
+export function relic(kind) {
+  if (kind === 'bone') {
+    const parts = [paint(new THREE.CapsuleGeometry(2, 17, 4, 10)
+      .rotateZ(Math.PI / 2), '#efe2c4')];
+    for (const s of [-1, 1]) {
+      for (const t of [-1, 1]) parts.push(ball(3, '#f6ebd2', s * 10.5, t * 2.3, 0));
+    }
+    return mergeGeometries(parts);
+  }
+  const parts = [];
+  for (let k = 0; k < 34; k += 1) {
+    const a = k * 0.42;
+    const far = 1.4 + k * 0.28;
+    parts.push(ball(0.9 + k * 0.085, k % 2 ? '#d9b98a' : '#c19a66',
+      Math.cos(a) * far, Math.sin(a) * far, 0, 1, 1, 0.8));
+  }
+  return mergeGeometries(parts);
 }

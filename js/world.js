@@ -333,6 +333,7 @@ export class World {
     layer.height = H;
     const c = layer.getContext('2d', { willReadFrequently: true });
     const amount = rng.int(4, 6);
+    this.items = []; // Kept for the 2.5D view.
     for (let i = 0; i < amount; i += 1) {
       const x = Math.round(rng.range(230, W - 230));
       const y = this.surface(x);
@@ -342,7 +343,11 @@ export class World {
       c.save();
       c.translate(x, y + 10);
       c.scale(size, size);
-      if (type === 'mushroom') drawMushroom(c, rng);
+      const item = {
+        type, x, y: y + 10, size,
+      };
+      this.items.push(item);
+      if (type === 'mushroom') item.cap = drawMushroom(c, rng);
       else if (type === 'pot') drawPot(c);
       else drawStake(c);
       c.restore();
@@ -351,7 +356,6 @@ export class World {
     for (let i = 0; i < W * H; i += 1) {
       if (px[i * 4 + 3] > 128 && !this.mask[i]) this.mask[i] = PROP;
     }
-    this.ink = px; // Colours of the scenery, for the 2.5D view.
     this.ctx.globalCompositeOperation = 'destination-over';
     this.ctx.drawImage(layer, 0, 0);
     this.ctx.globalCompositeOperation = 'source-over';
@@ -576,6 +580,7 @@ function drawMushroom(c, rng) {
     c.fill();
   }
   c.restore();
+  return cap;
 }
 
 function drawPot(c) {

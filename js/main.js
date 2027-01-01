@@ -51,6 +51,7 @@ let fast = false;
 let wild = null; // The generated level being played, if any.
 let relief = null; // The 2.5D view, loaded on demand.
 let swing = 0;
+let lastX = 0;
 let chapterLevel = -1; // Index of the running story level, or -1.
 
 function save() {
@@ -606,7 +607,6 @@ view.addEventListener('pointermove', (e) => {
     if (human() && G.phase === 'play') aimAt(e.clientX, e.clientY);
   } else {
     cam.free = true;
-    if (inRelief()) swing = Math.max(-0.3, Math.min(0.3, -dx / 500));
     cam.x = gesture.cx - dx / cam.z;
     cam.y = gesture.cy - dy / cam.z;
   }
@@ -617,7 +617,6 @@ function release(e) {
   const g = gesture;
   if (touches.size === 0) {
     gesture = null;
-    swing = 0;
   }
   if (e.type !== 'pointerup' || !g || g.moved || g.type === 'pinch') return;
   if (evacuating()) {
@@ -928,7 +927,11 @@ function frame(now) {
   } else if (playing()) hud();
   else moveCamera();
   if (inRelief()) {
-    relief.look.yaw += (swing - relief.look.yaw) * 0.07;
+    // Turn with the real motion of the view: none once it reaches an edge.
+    const drift = gesture?.type === 'pan' ? (cam.x - lastX) * cam.z : 0;
+    swing = Math.max(-0.2, Math.min(0.2, swing * 0.9 + drift * 0.0016));
+    lastX = cam.x;
+    relief.look.yaw += (swing - relief.look.yaw) * 0.12;
     relief.render(cam, now / 1000, gap);
     $('relief').dataset.frames = relief.frames;
     if (evacuating()) clearView();
