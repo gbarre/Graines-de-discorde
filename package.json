@@ -6,14 +6,16 @@
   "scripts": {
     "start": "node tests/serve.js",
     "lint": "eslint . && markdownlint-cli2 \"*.md\"",
-    "test": "node tests/levels.js"
+    "test": "node tests/levels.js",
+    "integrity": "node tests/integrity.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
     "markdownlint-cli2": "^0.25.0",
-    "playwright-core": "^1.66.1"
+    "playwright-core": "^1.66.1",
+    "three": "0.187.0"
   },
   "overrides": {
     "katex": "0.19.8"

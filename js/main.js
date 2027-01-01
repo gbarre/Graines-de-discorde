@@ -39,11 +39,14 @@ const saved = (() => {
 })();
 const options = {
   mode: 'cpu', level: 'facile', size: 4, mute: false, progress: {}, evac: {}, rank: 1, wild: 0,
+  relief: false,
   ...saved,
 };
 let evacMode = false; // Which level list the story screen shows.
 let fast = false;
 let wild = null; // The generated level being played, if any.
+let relief = null; // The 2.5D view, loaded on demand.
+let swing = 0;
 let chapterLevel = -1; // Index of the running story level, or -1.
 
 function save() {
@@ -181,9 +184,42 @@ function startEvacLevel(index, tell = true) {
     x: x + 60 * side, y: y + 90, zoom: 1, free: true,
   });
   cam.z = evacZoom();
+  syncRelief();
   if (!tell) return;
   toast(wild ? `Graine : ${wild.name}` : evacBrief(index), 6500);
 }
+
+// Loads Three.js on first use, then builds the current level in volume.
+async function syncRelief() {
+  const wanted = options.relief && evacuating();
+  $('ev-view').textContent = options.relief ? 'Vue 2D' : 'Vue 2,5D';
+  if (!wanted) {
+    $('relief').hidden = true;
+    return;
+  }
+  const { world } = G;
+  try {
+    if (!relief) {
+      toast('Chargement de la 2,5D…');
+      const { View3D } = await import('./view3d.js');
+      relief = relief || new View3D($('relief'));
+    }
+    // The player may have moved on while the library was loading.
+    if (!options.relief || !evacuating() || G.world !== world) return;
+    $('relief').hidden = false;
+    relief.load();
+  } catch (error) {
+    console.warn(error);
+    options.relief = false;
+    $('relief').hidden = true;
+    $('ev-view').textContent = 'Vue 2,5D';
+    toast('La 2,5D ne démarre pas sur cet appareil : retour à la 2D');
+  }
+}
+
+const inRelief = () => (
+  evacuating() && !$('relief').hidden && relief?.world === G.world
+);
 
 // Runs a level of whichever list is open.
 const launchLevel = (index, tell) => (
@@ -400,6 +436,8 @@ function evacKey(e) {
   } else if (e.code === 'Space') {
     e.preventDefault();
     paused = !paused;
+  } else if (e.code === 'KeyV') {
+    $('ev-view').click();
   } else if (e.code === 'KeyF') {
     fast = !fast;
   } else if (e.code === 'KeyR') {
@@ -526,6 +564,7 @@ view.addEventListener('pointermove', (e) => {
     if (human() && G.phase === 'play') aimAt(e.clientX, e.clientY);
   } else {
     cam.free = true;
+    if (inRelief()) swing = Math.max(-0.3, Math.min(0.3, -dx / 500));
     cam.x = gesture.cx - dx / cam.z;
     cam.y = gesture.cy - dy / cam.z;
   }
@@ -534,10 +573,13 @@ view.addEventListener('pointermove', (e) => {
 function release(e) {
   touches.delete(e.pointerId);
   const g = gesture;
-  if (touches.size === 0) gesture = null;
+  if (touches.size === 0) {
+    gesture = null;
+    swing = 0;
+  }
   if (e.type !== 'pointerup' || !g || g.moved || g.type === 'pinch') return;
   if (evacuating()) {
-    const p = toWorld(e.clientX, e.clientY);
+    const p = (inRelief() ? relief.pick : toWorld)(e.clientX, e.clientY);
     tapSprout(p.x, p.y, 40 / cam.z);
     return;
   }
@@ -648,6 +690,11 @@ click('ev-fast', () => {
   fast = !fast;
 });
 click('ev-retry', restart);
+click('ev-view', () => {
+  options.relief = !options.relief;
+  save();
+  syncRelief();
+});
 click('ev-menu', () => setPause(true));
 click('ev-stop', () => {
   G.evac.done = true;
@@ -704,6 +751,7 @@ function resize() {
   size = { w: view.clientWidth, h: view.clientHeight, dpr };
   view.width = Math.round(size.w * dpr);
   view.height = Math.round(size.h * dpr);
+  if (inRelief()) relief.resize();
 }
 
 // Show the whole level when it stays readable, otherwise let players pan.
@@ -803,6 +851,7 @@ function hud() {
 let before = performance.now();
 let bank = 0;
 function frame(now) {
+  const gap = Math.min(100, now - before);
   bank = Math.min(80, bank + now - before);
   before = now;
   while (bank >= 1000 / 60) {
@@ -827,7 +876,13 @@ function frame(now) {
     if (G.evac.done) endEvac();
   } else if (playing()) hud();
   else moveCamera();
-  draw(ctx, cam, size.w, size.h, size.dpr);
+  if (inRelief()) {
+    relief.look.yaw += (swing - relief.look.yaw) * 0.07;
+    relief.render(cam, now / 1000, gap);
+    $('relief').dataset.frames = relief.frames;
+  } else {
+    draw(ctx, cam, size.w, size.h, size.dpr);
+  }
   requestAnimationFrame(frame);
 }
 

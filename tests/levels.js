@@ -5,7 +5,11 @@ import { serve } from './serve.js';
 
 const server = await serve(0);
 const address = `http://127.0.0.1:${server.address().port}/`;
-const browser = await chromium.launch({ channel: 'chrome' });
+const browser = await chromium.launch({
+  channel: 'chrome',
+  // Runners have no graphics card: WebGL goes through the processor.
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+});
 const errors = [];
 
 try {
@@ -40,6 +44,39 @@ try {
     }
     return found;
   }));
+
+  // The 2.5D view must load its pinned library and draw each setting.
+  // THREE_LOCAL serves the library from node_modules, for work offline.
+  if (process.env.THREE_LOCAL) {
+    await page.route('https://cdn.jsdelivr.net/npm/three@*/**', (route) => {
+      const [, file] = route.request().url().split(/three@[\d.]+\//);
+      return route.fulfill({
+        path: `node_modules/three/${file}`,
+        contentType: 'text/javascript',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+      });
+    });
+  }
+  const levels = await page.evaluate(async () => {
+    const { EVAC } = await import('/js/evaclevels.js');
+    const done = Object.fromEntries(EVAC.map((l) => [l.id, [true, true, true]]));
+    localStorage.setItem('graines-de-discorde', JSON.stringify({
+      evac: done, relief: true, mute: true,
+    }));
+    return [0, 1, 2, 3, 4].map((t) => EVAC.findIndex((l) => l.theme === t));
+  });
+  for (const level of levels) {
+    await page.reload();
+    await page.click('#open-evac');
+    await page.click(`[data-level="${level}"]`);
+    try {
+      await page.waitForFunction(() => (
+        document.getElementById('relief').dataset.frames > 2
+      ), null, { timeout: 60000 });
+    } catch {
+      errors.push(`La vue 2,5D ne s'affiche pas au niveau ${level + 1}`);
+    }
+  }
 } finally {
   await browser.close();
   server.close();

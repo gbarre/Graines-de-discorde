@@ -5,7 +5,7 @@ import {
 } from './evac.js';
 import { EVAC, PARTS } from './evaclevels.js';
 import { LEVELS_OF } from './evacgen.js';
-import { World } from './world.js';
+import { TrackedWorld } from './tracked.js';
 import { drawRole } from './render.js';
 import { starRow } from './storyui.js';
 
@@ -79,7 +79,7 @@ export function paintEvac(progress, rank, cleared) {
 
 export function openEvac(index, made) {
   const l = made || EVAC[index];
-  startEvac(new World(`evacuation-${l.id}`, l), l);
+  startEvac(new TrackedWorld(`evacuation-${l.id}`, l), l);
   $('jobs').innerHTML = ROLES.filter((r) => l.roles[r.id]).map((r) => `
     <button type="button" id="job-${r.id}" data-role="${r.id}">
     <canvas aria-hidden="true"></canvas><span>${r.name}</span><i></i>

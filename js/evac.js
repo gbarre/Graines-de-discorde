@@ -41,6 +41,8 @@ export const roleById = (id) => ROLES.find((r) => r.id === id);
 export function startEvac(world, level) {
   newGame(world, { mode: 'duo', size: 0 }, level);
   G.phase = 'evac';
+  // Bring the pond close to the foot of the level.
+  G.water = Math.min(940, level.view[3] - 20);
   G.evac = {
     level, list: [], out: 0, saved: 0, lost: 0, used: 0, tick: 0,
     stock: { ...level.roles }, role: Object.keys(level.roles)[0], done: false,

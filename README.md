@@ -12,7 +12,7 @@ d'explosifs. Il se joue au clavier, à la souris ou au doigt.
 - **Histoire** : 14 niveaux, entre puzzles et batailles, pour découvrir les
   armes.
 - **Évacuation** : 50 niveaux où l'on distribue des métiers à une troupe qui
-  avance toute seule, puis un mode sans fin.
+  avance toute seule, puis un mode sans fin. Il se joue en 2D ou en 2,5D.
 
 ## Graines
 
@@ -32,11 +32,16 @@ appareil à l'autre.
 Le jeu est en HTML, CSS et modules JavaScript, sans étape de construction.
 Node.js ne sert qu'au serveur local et aux contrôles.
 
+La vue 2,5D utilise [Three.js](https://threejs.org/), chargé depuis jsDelivr
+seulement si l'on choisit cette vue. Sa version et l'empreinte de chaque
+fichier sont figées dans `index.html`. Pour en changer, mettez à jour `three`
+puis lancez `npm run integrity`.
+
 ```bash
 npm ci
 npm start      # http://localhost:8080
 npm run lint
-npm test       # nécessite Google Chrome
+npm test       # nécessite Google Chrome et un accès à jsDelivr
 ```
 
 | Fichier | Rôle |
@@ -50,6 +55,9 @@ npm test       # nécessite Google Chrome
 | `js/evac.js`, `js/evacui.js` | Mode Évacuation |
 | `js/evaclevels.js` | Niveaux d'évacuation |
 | `js/evacgen.js` | Générateur de niveaux et robot qui les vérifie |
+| `js/view3d.js` | Vue 2,5D : lumière, caméra et animation |
+| `js/terrain3d.js`, `js/tracked.js` | Terrain destructible en volume |
+| `js/models3d.js` | Légumes, serre et jardin en volume |
 | `js/rng.js`, `js/audio.js` | Hasard à graine et sons |
 
 ## Publication
