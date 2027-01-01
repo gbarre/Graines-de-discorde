@@ -47,6 +47,7 @@ npm test       # nécessite Google Chrome et un accès à jsDelivr
 | Fichier | Rôle |
 | --- | --- |
 | `js/main.js` | Menus, commandes, caméra et boucle principale |
+| `js/keys.js` | Récapitulatif des commandes au clavier et à la souris |
 | `js/game.js` | Règles, physique et armes |
 | `js/world.js` | Terrain : génération, dessin et destruction |
 | `js/render.js` | Dessin des personnages, des décors et des effets |

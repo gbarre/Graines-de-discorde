@@ -80,10 +80,10 @@ export function paintEvac(progress, rank, cleared) {
 export function openEvac(index, made) {
   const l = made || EVAC[index];
   startEvac(new TrackedWorld(`evacuation-${l.id}`, l), l);
-  $('jobs').innerHTML = ROLES.filter((r) => l.roles[r.id]).map((r) => `
+  $('jobs').innerHTML = ROLES.filter((r) => l.roles[r.id]).map((r, i) => `
     <button type="button" id="job-${r.id}" data-role="${r.id}">
     <canvas aria-hidden="true"></canvas><span>${r.name}</span><i></i>
-    </button>`).join('');
+    <kbd>${i + 1}</kbd></button>`).join('');
   $('jobs').className = ['', 'many', 'full'][
     Math.max(0, $('jobs').children.length - 4)];
   for (const b of $('jobs').children) {

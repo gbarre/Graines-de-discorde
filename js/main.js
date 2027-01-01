@@ -13,6 +13,7 @@ import {
   pickRole, pickRoleAt, tapSprout,
 } from './evacui.js';
 import { evacStep } from './evac.js';
+import { frozenKeys, keyList } from './keys.js';
 import { generate } from './evacgen.js';
 import {
   introLines, nextLevel, objective, paintMap, rulesList, stockText, summary, talk,
@@ -23,6 +24,8 @@ const view = $('view');
 const ctx = view.getContext('2d');
 const cam = { x: W / 2, y: 500, z: 1, zoom: 1, free: false };
 const coarse = matchMedia('(pointer:coarse)').matches;
+// True as soon as a mouse is there, even on a laptop with a touch screen.
+const desk = matchMedia('(any-hover:hover) and (any-pointer:fine)').matches;
 const KEY = 'graines-de-discorde';
 let size = { w: 1, h: 1, dpr: 1 };
 let paused = false;
@@ -189,8 +192,20 @@ function startEvacLevel(index, tell = true) {
   toast(wild ? `Graine : ${wild.name}` : evacBrief(index), 6500);
 }
 
+function hasWebGL() {
+  try {
+    return Boolean(document.createElement('canvas').getContext('webgl2'));
+  } catch {
+    return false;
+  }
+}
+
 // Loads Three.js on first use, then builds the current level in volume.
 async function syncRelief() {
+  if (options.relief && !relief && !hasWebGL()) {
+    options.relief = false;
+    toast('Vue 2,5D indisponible : WebGL est désactivé dans ce navigateur', 6000);
+  }
   const wanted = options.relief && evacuating();
   $('ev-view').textContent = options.relief ? 'Vue 2D' : 'Vue 2,5D';
   if (!wanted) {
@@ -213,7 +228,7 @@ async function syncRelief() {
     options.relief = false;
     $('relief').hidden = true;
     $('ev-view').textContent = 'Vue 2,5D';
-    toast('La 2,5D ne démarre pas sur cet appareil : retour à la 2D');
+    toast('La 2,5D n’a pas pu se charger : retour à la 2D', 6000);
   }
 }
 
@@ -424,18 +439,25 @@ const blocked = () => ['over', 'end', 'talk'].some((id) => !$(id).hidden);
 const evacuating = () => document.body.className === 'in-evac';
 const playing = () => document.body.className === 'in-game';
 
+// Arrow keys being held, to move the view.
+const held = new Set();
+
 // Keyboard shortcuts of the evacuation mode.
 function evacKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey || !$('end').hidden) return;
   if (e.code === 'Escape') {
+    held.clear();
     setPause($('pause').hidden);
   } else if (!$('pause').hidden) {
     return;
   } else if (/^Digit[1-6]$/.test(e.code)) {
     pickRoleAt(Number(e.code[5]) - 1);
+  } else if (e.code.startsWith('Arrow')) {
+    e.preventDefault();
+    held.add(e.code);
   } else if (e.code === 'Space') {
     e.preventDefault();
-    paused = !paused;
+    if (!e.repeat) paused = !paused;
   } else if (e.code === 'KeyV') {
     $('ev-view').click();
   } else if (e.code === 'KeyF') {
@@ -472,11 +494,22 @@ addEventListener('keydown', (e) => {
   }
 });
 addEventListener('keyup', (e) => {
+  held.delete(e.code);
   if (KEYS[e.code] && playing()) press(KEYS[e.code], false);
 });
 addEventListener('blur', () => {
+  held.clear();
   G.input = {};
 });
+
+// Give the keyboard back to the game after a click on a button.
+for (const id of ['hud', 'pad', 'ev-top', 'ev-low', 'ev-view']) {
+  $(id).addEventListener('click', (e) => {
+    if (e.detail) document.activeElement?.blur();
+  });
+}
+document.documentElement.classList.toggle('desk', desk);
+$('frozen-keys').innerHTML = frozenKeys;
 
 /* ---------- On-screen buttons ---------- */
 
@@ -608,6 +641,7 @@ function setPause(value) {
   $('hint').hidden = !G.level;
   $('pause-rules').hidden = !G.level;
   if (G.level) $('pause-rules').innerHTML = rulesList(G.level);
+  $('keys').innerHTML = keyList(evacuating(), Boolean(G.level));
   $('pause-menu').textContent = G.level ? 'Carte des niveaux' : 'Retour au sachet';
   if (value) $('resume').focus();
 }
@@ -764,6 +798,9 @@ function evacZoom() {
 function moveEvacCamera() {
   const [x0, y0, x1, y1] = G.level.view;
   cam.z += (evacZoom() - cam.z) * 0.2;
+  const pace = 9 / cam.z;
+  cam.x += (held.has('ArrowRight') - held.has('ArrowLeft')) * pace;
+  cam.y += (held.has('ArrowDown') - held.has('ArrowUp')) * pace;
   const keep = (v, lo, hi) => (
     lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v))
   );

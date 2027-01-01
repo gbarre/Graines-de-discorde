@@ -64,20 +64,20 @@
   <div class="aim"><small id="tag"></small><b id="aim-text"></b><small id="stock"></small></div>
   <div class="clock"><output id="time"></output><div id="wind" role="img"><i id="wind-bar"></i></div><small>Vent</small></div>
   <div class="team t1"><b>Navets <span id="sum1"></span></b><div class="bar"><i id="hp1"></i></div></div>
-  <button type="button" id="retry" aria-label="Recommencer le niveau"><svg viewBox="0 0 24 24"><path d="M12 5V1.5L6.5 6.5 12 11.5V8a5.5 5.5 0 1 1-5.5 5.5h-3A8.5 8.5 0 1 0 12 5z"/></svg></button>
-  <button type="button" id="stop" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+  <button type="button" id="retry" aria-label="Recommencer le niveau" title="Recommencer (R)"><svg viewBox="0 0 24 24"><path d="M12 5V1.5L6.5 6.5 12 11.5V8a5.5 5.5 0 1 1-5.5 5.5h-3A8.5 8.5 0 1 0 12 5z"/></svg></button>
+  <button type="button" id="stop" aria-label="Pause" title="Pause et commandes (Échap)"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
 </div>
 
 <div id="ev-top">
   <div class="ev-info"><small id="ev-name"></small><b id="ev-saved"></b><small id="ev-rest"></small></div>
-  <button type="button" id="ev-pause" aria-label="Figer le temps"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
-  <button type="button" id="ev-fast" aria-label="Accélérer"><svg viewBox="0 0 24 24"><path d="M3 5l9 7-9 7zM12 5l9 7-9 7z"/></svg></button>
-  <button type="button" id="ev-retry" aria-label="Recommencer le niveau"><svg viewBox="0 0 24 24"><path d="M12 5V1.5L6.5 6.5 12 11.5V8a5.5 5.5 0 1 1-5.5 5.5h-3A8.5 8.5 0 1 0 12 5z"/></svg></button>
-  <button type="button" id="ev-menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 6h16v2.5H4zM4 11h16v2.5H4zM4 16h16v2.5H4z"/></svg></button>
+  <button type="button" id="ev-pause" aria-label="Figer le temps" title="Figer le temps (Espace)"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+  <button type="button" id="ev-fast" aria-label="Accélérer" title="Accélérer (F)"><svg viewBox="0 0 24 24"><path d="M3 5l9 7-9 7zM12 5l9 7-9 7z"/></svg></button>
+  <button type="button" id="ev-retry" aria-label="Recommencer le niveau" title="Recommencer (R)"><svg viewBox="0 0 24 24"><path d="M12 5V1.5L6.5 6.5 12 11.5V8a5.5 5.5 0 1 1-5.5 5.5h-3A8.5 8.5 0 1 0 12 5z"/></svg></button>
+  <button type="button" id="ev-menu" aria-label="Menu" title="Menu et commandes (Échap)"><svg viewBox="0 0 24 24"><path d="M4 6h16v2.5H4zM4 11h16v2.5H4zM4 16h16v2.5H4z"/></svg></button>
 </div>
-<button type="button" id="ev-view">Vue 2,5D</button>
+<button type="button" id="ev-view" title="Changer de vue (V)">Vue 2,5D</button>
 <div id="ev-low">
-  <p id="ev-frozen" hidden>Temps figé : touchez une pousse pour lui donner un métier</p>
+  <div id="ev-frozen" hidden><p>Temps figé : touchez une pousse pour lui donner un métier</p><div id="frozen-keys"></div></div>
   <button type="button" id="ev-stop" class="main" hidden>Terminer</button>
   <div id="jobs" role="group" aria-label="Métiers"></div>
 </div>
@@ -103,7 +103,7 @@
 </section>
 
 <section id="pause" class="veil" role="dialog" aria-label="Pause" hidden>
-  <div class="card">
+  <div class="card pause">
     <h2>Pause</h2>
     <ul id="pause-rules" class="rules"></ul>
     <button type="button" id="resume" class="main">Reprendre</button>
@@ -111,6 +111,7 @@
     <button type="button" id="mute" aria-pressed="false">Couper le son</button>
     <button type="button" id="restart">Recommencer</button>
     <button type="button" id="pause-menu">Retour au sachet</button>
+    <div class="help"><h3>Commandes</h3><ul id="keys"></ul></div>
   </div>
 </section>
 
