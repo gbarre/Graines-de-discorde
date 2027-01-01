@@ -65,23 +65,50 @@ try {
     }));
     return [0, 1, 2, 3, 4].map((t) => EVAC.findIndex((l) => l.theme === t));
   });
-  // A battle first: aim, fire, and let the explosion play in 2.5D.
-  await page.reload();
+  // A battle first. Runners draw very slowly, so the test moves the game
+  // forward itself and only waits for frames to be drawn.
+  const drawn = async (label) => {
+    try {
+      const from = await page.evaluate(() => (
+        Number(document.getElementById('relief').dataset.frames) || 0
+      ));
+      await page.waitForFunction((n) => (
+        Number(document.getElementById('relief').dataset.frames) > n + 1
+      ), from, { timeout: 60000 });
+    } catch {
+      errors.push(`Rien ne s'affiche en 2,5D : ${label}`);
+    }
+  };
+  await page.goto('about:blank');
+  await page.goto(`${address}#navet-1000`);
   await page.click('#play');
-  try {
-    await page.waitForFunction(() => (
-      window.partie.phase === 'play' && window.partie.side === 0
-    ), null, { timeout: 90000 });
-    await page.keyboard.press('Space', { delay: 300 });
-    await page.waitForFunction(() => (
-      window.partie.fx.some((f) => f.type === 'flash')
-        || window.partie.phase === 'settle'
-    ), null, { timeout: 60000 });
-  } catch {
-    errors.push('La bataille ne se déroule pas en 2,5D');
+  await drawn('bataille');
+  const weapons = await page.evaluate(async () => {
+    const { WEAPONS, step } = await import('/js/game.js');
+    const { partie } = window;
+    for (let i = 0; i < 3000 && partie.phase !== 'play'; i += 1) step();
+    return partie.phase === 'play' ? WEAPONS.map((w) => w.id) : [];
+  });
+  if (!weapons.length) errors.push('Le premier tour ne commence pas');
+  for (const id of weapons) {
+    await page.evaluate((weapon) => {
+      window.partie.phase = 'play';
+      window.partie.timer = 2700;
+      window.partie.weapon = weapon;
+    }, id);
+    await drawn(`arme ${id}`);
   }
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(500);
+  const hit = await page.evaluate(async () => {
+    const { explode, makeShot } = await import('/js/game.js');
+    const { partie } = window;
+    const count = () => partie.world.mask.reduce((n, v) => n + (v ? 1 : 0), 0);
+    const before = count();
+    partie.shots.push(makeShot('pasteque', partie.active, 0.3, 5));
+    explode(partie.active.x + 60, partie.active.y + 30, 50, 10);
+    return count() < before;
+  });
+  if (!hit) errors.push('L’explosion ne creuse pas le terrain');
+  await drawn('explosion');
   for (const level of levels) {
     await page.reload();
     await page.click('#open-evac');
