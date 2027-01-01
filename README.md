@@ -54,6 +54,7 @@ npm test       # nécessite Google Chrome
 
 ## Publication
 
-GitHub Pages sert directement la branche `main`. À chaque push, l'action
-**Contrôle** vérifie le code et fait rejouer les niveaux générés par le robot.
-Elle signale les erreurs mais ne bloque pas la mise en ligne.
+L'action **Contrôle et publication** se lance à chaque push. Elle vérifie le
+code, puis fait rejouer les niveaux générés par le robot. Si tout passe sur
+`main`, elle met le jeu en ligne sur GitHub Pages. En cas d'échec, la version
+déjà publiée reste en place.
