@@ -1,11 +1,12 @@
 // Page wiring: menu, inputs, camera and the frame loop.
 import { cleanSeed, randomSeed } from './rng.js';
-import { World, W } from './world.js';
+import { W } from './world.js';
+import { TrackedWorld } from './tracked.js';
 import {
   G, TEAMS, WEAPONS, isCpu, isPuzzle, newGame, pickTarget, skipTurn, step, weaponById,
 } from './game.js';
 import { cpuStep } from './ai.js';
-import { draw, drawVeg, drawWeapon } from './render.js';
+import { draw, drawOverlay, drawVeg, drawWeapon } from './render.js';
 import { setMuted, unlock } from './audio.js';
 import { LEVELS, starsFor } from './story.js';
 import {
@@ -65,7 +66,7 @@ function save() {
 function loadLevel(next) {
   seed = cleanSeed(next) || randomSeed();
   $('seed').value = seed;
-  const world = new World(seed);
+  const world = new TrackedWorld(seed);
   newGame(world, { ...options });
   G.phase = 'menu';
   $('kind').textContent = world.kind;
@@ -141,13 +142,14 @@ function startLevel(index, chat = true) {
   closeAll();
   chapterLevel = index;
   const level = LEVELS[index];
-  const world = new World(level.seed || `histoire-${level.id}`, level);
+  const world = new TrackedWorld(level.seed || `histoire-${level.id}`, level);
   newGame(world, { mode: 'cpu', level: level.level || 'facile', size: 4 }, level);
   $('tag').textContent = `${index + 1}. ${level.name}`;
   document.body.className = 'in-game';
   document.activeElement?.blur();
   const first = G.units[0];
   Object.assign(cam, { x: first.x, y: first.y, zoom: 1, free: false });
+  syncRelief();
   if (!chat) return;
   paused = true;
   talk(introLines(level), () => {
@@ -206,7 +208,7 @@ async function syncRelief() {
     options.relief = false;
     toast('Vue 2,5D indisponible : WebGL est désactivé dans ce navigateur', 6000);
   }
-  const wanted = options.relief && evacuating();
+  const wanted = options.relief && (evacuating() || playing());
   $('ev-view').textContent = options.relief ? 'Vue 2D' : 'Vue 2,5D';
   if (!wanted) {
     $('relief').hidden = true;
@@ -220,7 +222,8 @@ async function syncRelief() {
       relief = relief || new View3D($('relief'));
     }
     // The player may have moved on while the library was loading.
-    if (!options.relief || !evacuating() || G.world !== world) return;
+    const busy = evacuating() || playing();
+    if (!options.relief || !busy || G.world !== world) return;
     $('relief').hidden = false;
     relief.load();
   } catch (error) {
@@ -233,7 +236,7 @@ async function syncRelief() {
 }
 
 const inRelief = () => (
-  evacuating() && !$('relief').hidden && relief?.world === G.world
+  (evacuating() || playing()) && !$('relief').hidden && relief?.world === G.world
 );
 
 // Runs a level of whichever list is open.
@@ -313,6 +316,7 @@ function start() {
   document.activeElement?.blur();
   cam.zoom = 1;
   cam.free = false;
+  syncRelief();
   setTimeout(() => {
     if (playing() && !G.level && G.turn <= 2 && !isCpu()) {
       toast(coarse
@@ -487,6 +491,8 @@ addEventListener('keydown', (e) => {
   } else if (e.code === 'Tab') {
     e.preventDefault();
     toggleArsenal();
+  } else if (e.code === 'KeyV') {
+    $('ev-view').click();
   } else if (e.code === 'KeyF') {
     cycleFuse();
   } else if (e.code === 'KeyR' && G.level) {
@@ -536,9 +542,13 @@ function cycleFuse() {
 const touches = new Map();
 let gesture = null;
 
-const toWorld = (x, y) => ({
+const toWorld = (x, y) => (inRelief() ? relief.pick(x, y) : {
   x: (x - size.w / 2) / cam.z + cam.x,
   y: (y - size.h / 2) / cam.z + cam.y,
+});
+const toScreen = (x, y) => (inRelief() ? relief.project(x, y) : {
+  x: (x - cam.x) * cam.z + size.w / 2,
+  y: (y - cam.y) * cam.z + size.h / 2,
 });
 
 function aimAt(x, y) {
@@ -569,9 +579,8 @@ view.addEventListener('pointerdown', (e) => {
   const u = G.active;
   let near = false;
   if (u && human() && G.phase === 'play' && !evacuating()) {
-    const sx = (u.x - cam.x) * cam.z + size.w / 2;
-    const sy = (u.y - cam.y) * cam.z + size.h / 2;
-    near = Math.hypot(e.clientX - sx, e.clientY - sy) < 125
+    const at = toScreen(u.x, u.y);
+    near = Math.hypot(e.clientX - at.x, e.clientY - at.y) < 125
       && weaponById(G.weapon).mode !== 'map';
   }
   gesture = {
@@ -612,7 +621,7 @@ function release(e) {
   }
   if (e.type !== 'pointerup' || !g || g.moved || g.type === 'pinch') return;
   if (evacuating()) {
-    const p = (inRelief() ? relief.pick : toWorld)(e.clientX, e.clientY);
+    const p = toWorld(e.clientX, e.clientY);
     tapSprout(p.x, p.y, 40 / cam.z);
     return;
   }
@@ -885,6 +894,11 @@ function hud() {
 
 /* ---------- Loop ---------- */
 
+function clearView() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, view.width, view.height);
+}
+
 let before = performance.now();
 let bank = 0;
 function frame(now) {
@@ -917,6 +931,8 @@ function frame(now) {
     relief.look.yaw += (swing - relief.look.yaw) * 0.07;
     relief.render(cam, now / 1000, gap);
     $('relief').dataset.frames = relief.frames;
+    if (evacuating()) clearView();
+    else drawOverlay(ctx, cam, size.w, size.h, size.dpr, relief.project);
   } else {
     draw(ctx, cam, size.w, size.h, size.dpr);
   }

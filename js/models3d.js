@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-const paint = (geometry, color) => {
+export const paint = (geometry, color) => {
   const g = geometry.index ? geometry.toNonIndexed() : geometry;
   const c = new THREE.Color(color);
   const n = g.attributes.position.count;
@@ -13,27 +13,43 @@ const paint = (geometry, color) => {
   g.deleteAttribute('uv');
   return g;
 };
-const ball = (r, color, x, y, z, sx = 1, sy = 1, sz = 1) => paint(
+export const ball = (r, color, x, y, z, sx = 1, sy = 1, sz = 1) => paint(
   new THREE.SphereGeometry(r, 18, 14).scale(sx, sy, sz).translate(x, y, z), color,
 );
 
-// Radish body: a turned profile, pink on top and white at the tip.
-function bulb() {
-  const profile = [
-    [0, 0], [1.2, 0.3], [3.6, 1.6], [6.3, 4.6], [7.9, 8.4], [8, 11.6],
-    [6.7, 14.6], [4, 16.6], [1.4, 17.2], [0, 17.2],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
+// Turned profiles: a pink radish with a white tip, or a squat white turnip
+// with a violet top.
+const SHAPES = [
+  {
+    top: '#f02552', tip: '#fff1ee', from: 3, to: 6, brow: '#8f0f2c', foot: '#b3173a',
+    line: [
+      [0, 0], [1.2, 0.3], [3.6, 1.6], [6.3, 4.6], [7.9, 8.4], [8, 11.6],
+      [6.7, 14.6], [4, 16.6], [1.4, 17.2], [0, 17.2],
+    ],
+  },
+  {
+    top: '#8d4cc4', tip: '#fbf4ee', from: 7.4, to: 9.6, brow: '#4f2a78',
+    foot: '#4f2a78',
+    line: [
+      [0, 0], [1.4, 0.3], [5, 1.8], [8, 5], [8.9, 8.6], [8.5, 12],
+      [6.9, 14.8], [4, 16.6], [1.4, 17.2], [0, 17.2],
+    ],
+  },
+];
+
+function bulb(shape) {
+  const profile = shape.line.map(([x, y]) => new THREE.Vector2(x, y));
   const curve = new THREE.SplineCurve(profile).getPoints(28);
   for (const p of curve) p.x = Math.max(0, p.x);
   const g = new THREE.LatheGeometry(curve, 28).toNonIndexed();
   const { position } = g.attributes;
-  const top = new THREE.Color('#f02552');
-  const tip = new THREE.Color('#fff1ee');
+  const top = new THREE.Color(shape.top);
+  const tip = new THREE.Color(shape.tip);
   const c = new THREE.Color();
   const list = new Float32Array(position.count * 3);
   for (let i = 0; i < position.count; i += 1) {
     const wave = Math.sin(Math.atan2(position.getZ(i), position.getX(i)) * 5) * 0.5;
-    const t = THREE.MathUtils.smoothstep(position.getY(i) + wave, 3, 6);
+    const t = THREE.MathUtils.smoothstep(position.getY(i) + wave, shape.from, shape.to);
     c.copy(tip).lerp(top, t).toArray(list, i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(list, 3));
@@ -41,7 +57,7 @@ function bulb() {
   return g;
 }
 
-function leaf(length, width, bend) {
+export function leaf(length, width, bend) {
   const g = new THREE.PlaneGeometry(1, 1, 6, 10);
   const { position } = g.attributes;
   for (let i = 0; i < position.count; i += 1) {
@@ -58,9 +74,9 @@ function leaf(length, width, bend) {
   return g;
 }
 
-const shared = {};
-export function sproutParts() {
-  if (shared.body) return shared;
+// Body of a vegetable, face included: 0 for radishes, 1 for turnips.
+function bodyGeometry(team) {
+  const shape = SHAPES[team];
   const face = [
     ball(2.9, '#ffffff', -2.9, 10.6, 6.2, 1, 1.25, 0.7),
     ball(2.9, '#ffffff', 2.9, 10.6, 6.2, 1, 1.25, 0.7),
@@ -68,20 +84,28 @@ export function sproutParts() {
     ball(1.45, '#1c1230', 3.3, 10.4, 8, 1, 1.25, 0.6),
     ball(0.45, '#ffffff', -2, 11.3, 8.8),
     ball(0.45, '#ffffff', 3.8, 11.3, 8.8),
-    ball(1, '#8f0f2c', 0.2, 6.7, 7.1, 1.7, 0.55, 0.5),
+    ball(1, shape.brow, 0.2, 6.7, 7.1, 1.7, 0.55, 0.5),
   ];
   for (const s of [-1, 1]) {
     const brow = new THREE.CapsuleGeometry(0.5, 2.8, 4, 8)
       .rotateZ(Math.PI / 2 + s * 0.28).translate(s * 3, 14.6, 6.1);
-    face.push(paint(brow, '#8f0f2c'));
+    face.push(paint(brow, shape.brow));
   }
-  shared.body = mergeGeometries([bulb(), ...face]);
+  return mergeGeometries([bulb(shape), ...face]);
+}
+
+const shared = {};
+export function sproutParts() {
+  if (shared.bodies) return shared;
+  shared.bodies = [bodyGeometry(0), bodyGeometry(1)];
   const tones = ['#4da836', '#3c9230', '#63bd45', '#358329', '#56b03c'];
   shared.leaves = mergeGeometries(tones.map((tone, i) => {
     const g = leaf(i === 2 ? 15 : 12, 3, i === 2 ? 0.25 : 0.95);
     return paint(g.rotateY((i / 5) * Math.PI * 2 + 0.3), tone);
   }));
-  shared.foot = ball(2.3, '#b3173a', 0, 1, 1, 1, 0.62, 1.5);
+  shared.feet = SHAPES.map(
+    ({ foot }) => ball(2.3, foot, 0, 1, 1, 1, 0.62, 1.5),
+  );
   shared.skin = new THREE.MeshPhysicalMaterial({
     vertexColors: true, roughness: 0.38, clearcoat: 0.55,
     clearcoatRoughness: 0.35,
@@ -112,14 +136,14 @@ function tools() {
   return { trowel, sign, board, dandelion: dandelion() };
 }
 
-export function makeSprout() {
+export function makeSprout(team = 0) {
   const p = sproutParts();
   const root = new THREE.Group();
   const turn = new THREE.Group();
-  const body = new THREE.Mesh(p.body, p.skin);
+  const body = new THREE.Mesh(p.bodies[team], p.skin);
   const leaves = new THREE.Mesh(p.leaves, p.green);
   const feet = [-1, 1].map((s) => {
-    const foot = new THREE.Mesh(p.foot, p.skin);
+    const foot = new THREE.Mesh(p.feet[team], p.skin);
     foot.position.x = s * 3;
     turn.add(foot);
     return foot;
@@ -330,7 +354,7 @@ export function nettles(patches, back) {
   return mesh;
 }
 
-export function bell() {
+export function bell(hung) {
   const points = [
     [0, 15], [3, 15], [6, 13], [7, 8], [8, 3], [12, -1], [12, -2.4], [9.6, -1.6],
     [6.6, 2], [5.6, 8], [0, 12],
@@ -349,11 +373,14 @@ export function bell() {
     o.position.y -= 15;
   });
   swing.position.y = 16;
-  const stand = new THREE.Mesh(mergeGeometries([
-    new THREE.CylinderGeometry(1.3, 1.3, 36, 8).translate(0, 4, -16),
-    new THREE.CylinderGeometry(1.1, 1.1, 20, 8).rotateX(Math.PI / 2)
-      .translate(0, 20, -8),
-  ]), wood);
+  const post = hung
+    ? [new THREE.CylinderGeometry(0.9, 0.9, 16, 8).translate(0, 23, 0)]
+    : [
+      new THREE.CylinderGeometry(1.3, 1.3, 36, 8).translate(0, 4, -16),
+      new THREE.CylinderGeometry(1.1, 1.1, 20, 8).rotateX(Math.PI / 2)
+        .translate(0, 20, -8),
+    ];
+  const stand = new THREE.Mesh(mergeGeometries(post), wood);
   const group = new THREE.Group();
   group.add(swing, stand);
   group.traverse((o) => {
@@ -424,7 +451,7 @@ export const MOODS = {
 
 function pine() {
   const parts = [paint(
-    new THREE.CylinderGeometry(7, 9, 60, 8).translate(0, -170, 0), '#6b4a33',
+    new THREE.CylinderGeometry(7, 11, 240, 8).translate(0, -260, 0), '#6b4a33',
   )];
   for (let i = 0; i < 5; i += 1) {
     const r = 62 - i * 11;
@@ -513,7 +540,7 @@ export function garden(theme, [x0, x1], ground) {
   });
 
   const puff = new THREE.MeshStandardMaterial({
-    color: mood.night ? '#4d6f9c' : '#ffffff', emissive: theme.cloud, emissiveIntensity: 0.22, roughness: 1,
+    color: mood.night ? '#4d6f9c' : '#e3e9ea', emissive: theme.cloud, emissiveIntensity: 0.1, roughness: 1,
   });
   const clouds = new THREE.Group();
   for (let i = 0; i < 14; i += 1) {

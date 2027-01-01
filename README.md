@@ -12,7 +12,9 @@ d'explosifs. Il se joue au clavier, à la souris ou au doigt.
 - **Histoire** : 14 niveaux, entre puzzles et batailles, pour découvrir les
   armes.
 - **Évacuation** : 50 niveaux où l'on distribue des métiers à une troupe qui
-  avance toute seule, puis un mode sans fin. Il se joue en 2D ou en 2,5D.
+  avance toute seule, puis un mode sans fin.
+
+Tous les modes se jouent en 2D ou en 2,5D, au choix et en pleine partie.
 
 ## Graines
 
@@ -58,7 +60,7 @@ npm test       # nécessite Google Chrome et un accès à jsDelivr
 | `js/evacgen.js` | Générateur de niveaux et robot qui les vérifie |
 | `js/view3d.js` | Vue 2,5D : lumière, caméra et animation |
 | `js/terrain3d.js`, `js/tracked.js` | Terrain destructible en volume |
-| `js/models3d.js` | Légumes, serre et jardin en volume |
+| `js/models3d.js`, `js/arms3d.js` | Légumes, jardin et armes en volume |
 | `js/rng.js`, `js/audio.js` | Hasard à graine et sons |
 
 ## Publication

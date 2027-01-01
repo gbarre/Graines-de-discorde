@@ -65,6 +65,23 @@ try {
     }));
     return [0, 1, 2, 3, 4].map((t) => EVAC.findIndex((l) => l.theme === t));
   });
+  // A battle first: aim, fire, and let the explosion play in 2.5D.
+  await page.reload();
+  await page.click('#play');
+  try {
+    await page.waitForFunction(() => (
+      window.partie.phase === 'play' && window.partie.side === 0
+    ), null, { timeout: 90000 });
+    await page.keyboard.press('Space', { delay: 300 });
+    await page.waitForFunction(() => (
+      window.partie.fx.some((f) => f.type === 'flash')
+        || window.partie.phase === 'settle'
+    ), null, { timeout: 60000 });
+  } catch {
+    errors.push('La bataille ne se déroule pas en 2,5D');
+  }
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(500);
   for (const level of levels) {
     await page.reload();
     await page.click('#open-evac');

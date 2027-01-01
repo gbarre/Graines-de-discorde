@@ -1,4 +1,4 @@
-// Three.js view of a running evacuation level. Reads the game state only.
+// Three.js view of the running game, in every mode. Reads the state only.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -6,7 +6,12 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { G } from './game.js';
 import { W } from './world.js';
-import { PLANK, ROCK, SOIL } from './tracked.js';
+import {
+  PLANK, PROP, ROCK, SOIL,
+} from './tracked.js';
+import {
+  bag, bug, crate, crown, goldSeed, weaponMesh,
+} from './arms3d.js';
 import { BACK, FRONT, Terrain3D } from './terrain3d.js';
 import {
   MOODS, bell, bricks, garden, gate, greenhouse, hatchPot, makeSprout, nettles,
@@ -14,6 +19,9 @@ import {
 } from './models3d.js';
 import { drawRole } from './render.js';
 
+const MAX_SMOKE = 180;
+const FLASHES = 8;
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
 const WALK_Z = 3; // Depth at which sprouts walk.
 const MAX_BITS = 260;
 const MAX_BOARDS = 240;
@@ -38,9 +46,10 @@ export class View3D {
 
   load() {
     const { world, evac } = G;
-    const { level } = evac;
+    const level = evac?.level || G.level || {};
     const { theme } = world;
-    this.level = level;
+    // Battles span the whole world, evacuations frame their level.
+    this.view = evac ? level.view : [0, 60, W, 960];
     this.world = world;
     this.mood = MOODS[theme.name];
     world.dirty.length = 0;
@@ -51,17 +60,22 @@ export class View3D {
     this.scene = scene;
     this.sky(theme);
 
-    const [x0, y0, x1, y1] = level.view;
+    const [x0, y0, x1, y1] = this.view;
     const isRock = (x, y) => (
       world.mask[Math.floor(y) * W + Math.floor(x)] === ROCK
     );
-    this.terrain = new Terrain3D(world, [x0 - 40, y0 - 60, x1 + 40, 956]);
-    scene.add(this.terrain.group, bricks(level.map, isRock, FRONT + 2, BACK - 2));
+    const area = [Math.max(0, x0 - 40), y0 - 60, Math.min(W - 1, x1 + 40), 956];
+    this.terrain = new Terrain3D(world, area);
+    this.scenery = world.ink ? new Terrain3D(world, area, PROP) : null;
+    if (this.scenery) scene.add(this.scenery.group);
+    scene.add(this.terrain.group, bricks(level.map || [], isRock, FRONT + 2, BACK - 2));
     this.garden = garden(theme, [x0, x1], G.water - 80);
     scene.add(this.garden.group);
-    this.house = greenhouse();
-    this.house.position.set(level.exit[0], -level.exit[1], 0);
-    scene.add(this.house);
+    if (evac) {
+      const house = greenhouse();
+      house.position.set(level.exit[0], -level.exit[1], 0);
+      scene.add(house);
+    }
     for (const hatch of [level.hatch, level.hatch2]) {
       if (!hatch) continue;
       const pot = hatchPot();
@@ -70,7 +84,7 @@ export class View3D {
     }
     if (level.weeds?.length) scene.add(nettles(level.weeds, BACK));
     this.bells = G.bells.map((b) => {
-      const model = bell();
+      const model = bell(!evac);
       model.group.position.set(b.x, -b.y, WALK_Z - 2);
       scene.add(model.group);
       return model;
@@ -81,6 +95,8 @@ export class View3D {
       scene.add(model);
       return model;
     });
+    this.actors = new Map();
+    this.warfare();
     this.flakes = this.mood.winter ? this.snow([x0, y0, x1, y1]) : null;
     this.grow(world, [x0 - 30, y0 - 20, x1 + 30]);
     this.pebbles(world, [x0, y0, x1, y1]);
@@ -143,8 +159,11 @@ export class View3D {
     this.renderer.toneMappingExposure = this.mood.exposure;
     baker.dispose();
 
-    const [x0, y0, x1, y1] = this.level.view;
+    const [x0, y0, x1, y1] = this.view;
     const middle = new THREE.Vector3((x0 + x1) / 2, -(y0 + y1) / 2, 0);
+    // On wide levels the shadow frame follows the camera instead.
+    const wide = Math.min(1500, x1 - x0);
+    this.sun = x1 - x0 > 1500 ? { x0, x1, y: middle.y } : null;
     const sun = new THREE.DirectionalLight(...this.mood.sun);
     sun.position.copy(middle).add(new THREE.Vector3(-420, 560, 620));
     sun.target.position.copy(middle);
@@ -154,10 +173,11 @@ export class View3D {
     sun.shadow.normalBias = 1.2;
     sun.shadow.radius = 4;
     Object.assign(sun.shadow.camera, {
-      left: -(x1 - x0) / 2 - 200, right: (x1 - x0) / 2 + 200,
+      left: -wide / 2 - 200, right: wide / 2 + 200,
       top: (y1 - y0) / 2 + 220, bottom: -(y1 - y0) / 2 - 190,
       near: 100, far: 2400,
     });
+    if (this.sun) this.sun.light = sun;
     this.scene.add(
       sun, sun.target,
       new THREE.HemisphereLight(this.mood.fill[0], '#8a4a3a', this.mood.fill[1]),
@@ -181,7 +201,8 @@ export class View3D {
     for (let x = Math.round(x0); x < x1; x += 2) {
       for (let y = y0; y < Math.min(950, G.water); y += 1) {
         const i = y * W + x;
-        if (world.mask[i] !== SOIL || world.mask[i - W]) continue;
+        // Craters and tunnels stay bare, even when the view is rebuilt.
+        if (!world.turf[i] || world.mask[i] !== SOIL || world.mask[i - W]) continue;
         // Leave steep flanks bare.
         if (!world.mask[i + 6 * W - 4] || !world.mask[i + 6 * W + 4]) continue;
         for (let k = 0; k < 4; k += 1) {
@@ -305,7 +326,7 @@ export class View3D {
       }),
     );
     pond.rotation.x = -Math.PI / 2;
-    const middle = (this.level.view[0] + this.level.view[2]) / 2;
+    const middle = (this.view[0] + this.view[2]) / 2;
     pond.position.set(middle, -G.water, 100);
     pond.receiveShadow = true;
     const bed = new THREE.Mesh(
@@ -315,6 +336,8 @@ export class View3D {
       }),
     );
     bed.position.set(middle, -G.water - 640, 60);
+    this.pond = pond;
+    this.bed = bed;
     this.scene.add(pond, bed);
   }
 
@@ -334,7 +357,7 @@ export class View3D {
       });
       this.composer = new EffectComposer(this.renderer, target);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.28, 0.55, 1.25);
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.28, 0.55, 1.8);
       this.composer.addPass(this.bloom);
       this.composer.addPass(new OutputPass());
     }
@@ -347,7 +370,11 @@ export class View3D {
     const tall = this.size.h / cam.z;
     const far = tall / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
     const { yaw, pitch } = this.look;
-    const aim = new THREE.Vector3(cam.x, -cam.y, 0);
+    const shake = calm.matches ? 0 : G.shake || 0;
+    const aim = new THREE.Vector3(
+      cam.x + (Math.random() - 0.5) * shake,
+      -cam.y + (Math.random() - 0.5) * shake, 0,
+    );
     this.camera.position.set(
       aim.x + Math.sin(yaw) * Math.cos(pitch) * far,
       aim.y + Math.sin(pitch) * far,
@@ -357,7 +384,22 @@ export class View3D {
     // Haze starts behind the level whatever the zoom.
     this.scene.fog.near = far + 330;
     this.scene.fog.far = far + 3200;
+    this.camera.updateMatrixWorld();
+    if (this.sun) {
+      const { light, x0, x1, y } = this.sun;
+      const x = Math.max(x0 + 650, Math.min(x1 - 650, Math.round(cam.x / 80) * 80));
+      light.target.position.set(x, y, 0);
+      light.position.set(x - 420, y + 560, 620);
+    }
   }
+
+  // Level coordinates to screen point.
+  project = (x, y) => {
+    const p = new THREE.Vector3(x, -y, WALK_Z).project(this.camera);
+    return {
+      x: ((p.x + 1) / 2) * this.size.w, y: ((1 - p.y) / 2) * this.size.h,
+    };
+  };
 
   // Screen point to level coordinates, on the plane where sprouts walk.
   pick = (px, py) => {
@@ -367,6 +409,200 @@ export class View3D {
     const hit = this.ray.ray.intersectPlane(this.plane, new THREE.Vector3());
     return hit ? { x: hit.x, y: -hit.y } : { x: 0, y: 0 };
   };
+
+  // Shared pools for battles: smoke, flashes and tracer shots.
+  warfare() {
+    this.smoke = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(1, 2),
+      new THREE.MeshStandardMaterial({
+        color: '#fffaf0', transparent: true, opacity: 0.5, roughness: 1,
+        depthWrite: false,
+      }), MAX_SMOKE,
+    );
+    this.smoke.frustumCulled = false;
+    this.smoke.count = 0;
+    this.flashes = Array.from({ length: FLASHES }, () => {
+      const group = new THREE.Group();
+      for (const [size, color] of [
+        [1, new THREE.Color(1.7, 0.5, 0.12)], [0.68, new THREE.Color(2.3, 1.5, 0.4)],
+      ]) {
+        const ball = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(size, 4),
+          new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }),
+        );
+        group.add(ball);
+      }
+      group.visible = false;
+      this.scene.add(group);
+      return group;
+    });
+    this.blast = new THREE.PointLight('#ffb357', 0, 420, 1.6);
+    this.trace = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.4, 0.8) }),
+    );
+    this.trace.visible = false;
+    this.scene.add(this.smoke, this.blast, this.trace);
+  }
+
+  syncBlasts() {
+    const m = new THREE.Matrix4();
+    let puffs = 0;
+    let flash = 0;
+    let light = 0;
+    this.trace.visible = false;
+    for (const group of this.flashes) group.visible = false;
+    for (const f of G.fx) {
+      const t = f.life / f.max;
+      if (f.type === 'smoke' && puffs < MAX_SMOKE) {
+        f.z ??= WALK_Z + Math.random() * 16;
+        // Puffs cannot fade one by one: they shrink away instead.
+        const size = f.size * (1.3 - t * 0.5) * Math.min(1, t * 2.4);
+        m.makeScale(size, size, size).setPosition(f.x, -f.y, f.z);
+        this.smoke.setMatrixAt(puffs, m);
+        puffs += 1;
+      } else if (f.type === 'flash' && flash < FLASHES) {
+        const group = this.flashes[flash];
+        flash += 1;
+        group.visible = true;
+        group.position.set(f.x, -f.y, WALK_Z + 4);
+        group.scale.setScalar(f.rad * (0.5 + (1 - t * t) * 0.65));
+        for (const ball of group.children) ball.material.opacity = t * 0.9;
+        if (f.rad * t > light) {
+          light = f.rad * t;
+          this.blast.position.set(f.x, -f.y + 10, 70);
+        }
+      } else if (f.type === 'trace') {
+        const dx = f.tx - f.x;
+        const dy = f.y - f.ty;
+        this.trace.visible = true;
+        this.trace.position.set(f.x + dx / 2, -f.y + dy / 2, WALK_Z + 9);
+        this.trace.rotation.z = Math.atan2(dy, dx);
+        this.trace.scale.set(Math.hypot(dx, dy), 2.6 * t, 2.6 * t);
+      }
+    }
+    this.blast.intensity = light * 320;
+    this.smoke.count = puffs;
+    this.smoke.instanceMatrix.needsUpdate = true;
+  }
+
+  // Creates, updates and removes the model of each thing in a list.
+  cast(list, make, update) {
+    for (const o of list) {
+      let model = this.actors.get(o);
+      if (!model) {
+        model = make(o);
+        this.actors.set(o, model);
+        this.scene.add(model.root);
+      }
+      model.seen = this.frames;
+      update(model, o);
+    }
+  }
+
+  syncBattle(time) {
+    this.cast(G.units.filter((u) => u.hp > 0), (u) => {
+      const model = makeSprout(u.team);
+      for (const [, bead] of model.beads) bead.visible = false;
+      model.tool.visible = false;
+      model.angle = u.face * 0.8;
+      if (u.crown) {
+        const top = crown();
+        top.position.y = 19;
+        model.turn.add(top);
+      }
+      model.arm = new THREE.Group();
+      model.arm.rotation.order = 'YXZ';
+      model.root.add(model.arm);
+      return model;
+    }, (model, u) => this.pose(model, u, time));
+
+    this.cast(G.objects, (o) => (o.kind === 'bug' ? bug() : bag()), (model, o) => {
+      const { root } = model;
+      if (o.kind === 'bug') {
+        const hop = Math.abs(Math.sin(G.clock / 16 + o.x)) * 2.5;
+        root.position.set(o.x, -o.y + hop, WALK_Z);
+        root.rotation.y = -0.7 + Math.sin(time + o.x) * 0.5;
+      } else {
+        root.position.set(o.x, -o.y, WALK_Z);
+        root.scale.setScalar(o.lit ? 1.1 + Math.sin(G.clock) * 0.12 : 1);
+      }
+    });
+
+    this.cast(G.crates, (o) => crate(o.gift), (model, o) => {
+      model.root.position.set(o.x, -o.y, WALK_Z);
+      model.chute.visible = Boolean(o.chute);
+      model.root.rotation.z = o.chute ? Math.sin(time * 2) * 0.12 : 0;
+    });
+
+    this.cast(G.shots, (s) => {
+      const size = {
+        grenade: 0.75, pepin: 0.8, pois: 0.85, noix: 0.8,
+      }[s.id] || 1;
+      const root = weaponMesh(s.id);
+      root.scale.setScalar(size);
+      return { root };
+    }, ({ root }, s) => {
+      root.position.set(s.x, -s.y, WALK_Z + 4);
+      root.rotation.z = s.id === 'pois' ? Math.atan2(-s.vy, s.vx) : -s.spin;
+    });
+
+    this.cast(G.goal ? [G.goal] : [], goldSeed, (model, goal) => {
+      model.root.position.set(goal.x, -goal.y + Math.sin(time * 3) * 3, WALK_Z + 2);
+      model.seed.rotation.set(0, time * 1.6, 0.3);
+    });
+
+    for (const [key, model] of this.actors) {
+      if (model.seen !== this.frames) {
+        this.scene.remove(model.root);
+        this.actors.delete(key);
+      }
+    }
+  }
+
+  // Stance of a fighter: legs, lean, and the weapon held along the aim.
+  pose(model, u, time) {
+    const on = u === G.active && (G.phase === 'play' || G.phase === 'retreat');
+    const size = (u.r / 11) * 1.38;
+    const stride = u.step * 2;
+    const moving = on && u.ground && u.step !== model.step;
+    model.step = u.step;
+    const hop = moving ? Math.abs(Math.sin(stride)) * 1.6 : 0;
+    model.root.scale.setScalar(size);
+    model.root.position.set(u.x, -u.y - u.r + hop, WALK_Z);
+    model.angle += (u.face * 0.8 - model.angle) * 0.2;
+    model.turn.rotation.y = model.angle;
+    model.turn.rotation.z = moving ? Math.sin(stride) * 0.08 : 0;
+    const squash = 1 - u.squash * 0.5;
+    const breath = 1 + Math.sin(time * 2.6 + u.x) * 0.015;
+    model.body.scale.set(1 / Math.sqrt(squash), squash * breath, 1 / Math.sqrt(squash));
+    model.leaves.position.y = 17.6 * squash;
+    model.leaves.rotation.z = Math.sin(time * 2.2 + u.x) * 0.06
+      + (u.ground ? 0 : Math.max(-0.5, Math.min(0.5, u.vx * 0.07)));
+    model.feet.forEach((foot, i) => {
+      const beat = moving ? Math.sin(stride + i * Math.PI) : 0;
+      foot.position.z = beat * 3;
+      foot.position.y = Math.max(0, beat) * 1.8;
+    });
+    const gliding = on && G.fly > 0;
+    model.glider.visible = gliding;
+    const armed = on && !gliding && (G.swing > 0
+      || (G.phase === 'play' && G.ammo[G.side][G.weapon] > 0));
+    model.arm.visible = armed;
+    if (!armed) return;
+    if (model.held !== G.weapon) {
+      model.held = G.weapon;
+      model.arm.clear();
+      const mesh = weaponMesh(G.weapon);
+      mesh.position.x = 5;
+      mesh.scale.setScalar(0.66);
+      model.arm.add(mesh);
+    }
+    const hit = G.swing > 0 ? Math.sin((G.swing / 16) * Math.PI) * 1.6 : 0;
+    const a = u.aim + hit;
+    model.arm.position.set(Math.cos(a) * u.face * 7, 7 + Math.sin(a) * 7, 9);
+    model.arm.rotation.set(0, u.face > 0 ? 0 : Math.PI, a);
+  }
 
   // Picture of the job waiting for a sprout, above its leaves.
   badge(s, p) {
@@ -540,18 +776,25 @@ export class View3D {
       model.position.y = -g.y - (g.h * left) / 2;
     });
     if (this.flakes) this.fall(time);
-    const holes = this.terrain.refresh();
+    this.pond.position.y = -G.water;
+    this.bed.position.y = -G.water - 640;
+    const holes = world.dirty.splice(0);
     if (holes.length) {
+      this.terrain.refresh(holes);
+      this.scenery?.refresh(holes);
+      const solid = (x, y) => world.mask[Math.round(y) * W + Math.round(x)];
       const near = (x, y, pad) => holes.some(
         ([hx, hy, hw, hh]) => x > hx - pad && x < hx + hw + pad
           && y > hy - pad && y < hy + hh + pad,
       );
       this.grassSpots.forEach(([x, y], i) => {
-        if (near(x, y, 3)) this.grass.setMatrixAt(i, HIDDEN);
+        if (near(x, y, 3) && !solid(x, y + 1)) this.grass.setMatrixAt(i, HIDDEN);
       });
       this.grass.instanceMatrix.needsUpdate = true;
       this.stoneSpots.forEach(([x, y, r], i) => {
-        if (near(x, y, r + 1)) this.stones.setMatrixAt(i, HIDDEN);
+        const gone = near(x, y, r + 1) && !(solid(x - r, y) && solid(x + r, y)
+          && solid(x, y - r) && solid(x, y + r));
+        if (gone) this.stones.setMatrixAt(i, HIDDEN);
       });
       this.stones.instanceMatrix.needsUpdate = true;
     }
@@ -599,8 +842,10 @@ export class View3D {
   render(cam, time, gap) {
     this.place(cam);
     this.syncWorld(time);
-    this.syncSprouts(time);
+    if (G.evac) this.syncSprouts(time);
+    else this.syncBattle(time);
     this.syncBits();
+    this.syncBlasts();
     this.wind.value = time;
     this.ripples.offset.set(time * 0.012, time * 0.02);
     this.garden.clouds.position.x = Math.sin(time / 50) * 160;

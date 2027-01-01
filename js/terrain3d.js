@@ -1,14 +1,12 @@
 // Turns the destructible 2D mask into a soft 3D volume, chunk by chunk.
 import * as THREE from 'three';
 import { W, H } from './world.js';
-import { SOIL } from './tracked.js';
+import { PROP, SOIL } from './tracked.js';
 
-const CELL = 4;
 const SPAN = 24; // Cells per chunk side.
 const BLUR = 6;
 export const FRONT = 17;
 export const BACK = -78;
-const BEVEL = 8;
 
 // Light grey grain: vertex colours bring the hue.
 function grainTexture() {
@@ -44,12 +42,23 @@ const rgb = ([r, g, b]) => new THREE.Color().setRGB(
   r / 255, g / 255, b / 255, THREE.SRGBColorSpace,
 );
 
+const NEAR = [
+  [0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [5, 5], [-5, 5], [5, -5], [-5, -5],
+];
+
 export class Terrain3D {
-  constructor(world, [x0, y0, x1, y1]) {
+  // kind is the mask value to sculpt: soil, or the scenery standing on it.
+  constructor(world, [x0, y0, x1, y1], kind = SOIL) {
     this.world = world;
+    this.kind = kind;
+    const thin = kind === PROP;
+    this.cell = thin ? 3 : 4;
+    this.front = thin ? 12 : FRONT;
+    this.back = thin ? -34 : BACK;
+    this.bevel = thin ? 12 : 8;
     this.group = new THREE.Group();
     this.chunks = new Map();
-    this.box = [x0, y0, x1, y1].map((v) => Math.floor(v / CELL / SPAN));
+    this.box = [x0, y0, x1, y1].map((v) => Math.floor(v / this.cell / SPAN));
     const grain = grainTexture();
     this.material = new THREE.MeshStandardMaterial({
       vertexColors: true, map: grain, bumpMap: grain, bumpScale: 2.2,
@@ -67,11 +76,12 @@ export class Terrain3D {
   // Share of soil around a point, between 0 and 1.
   density(x, y) {
     const { mask } = this.world;
+    const { kind } = this;
     let n = 0;
     for (let dy = -BLUR; dy <= BLUR; dy += 2) {
       const iy = Math.min(H - 1, Math.max(0, y + dy));
       for (let dx = -BLUR; dx <= BLUR; dx += 2) {
-        if (mask[iy * W + x + dx] === SOIL) n += 1;
+        if (mask[iy * W + x + dx] === kind) n += 1;
       }
     }
     return n / 49;
@@ -80,6 +90,27 @@ export class Terrain3D {
   tone(x, y, out) {
     const ix = Math.round(x);
     const iy = Math.round(y);
+    const { burn } = this.world;
+    this.paint(x, y, ix, iy, out);
+    return burn[iy * W + ix] ? out.multiplyScalar(0.5) : out;
+  }
+
+  // Scenery takes the colours of its 2D drawing.
+  ink(ix, iy, out) {
+    const { ink } = this.world;
+    for (const [dx, dy] of NEAR) {
+      const i = ((iy + dy) * W + ix + dx) * 4;
+      if (ink[i + 3] > 200) {
+        return out.setRGB(
+          ink[i] / 255, ink[i + 1] / 255, ink[i + 2] / 255, THREE.SRGBColorSpace,
+        );
+      }
+    }
+    return out.set('#c9a27a');
+  }
+
+  paint(x, y, ix, iy, out) {
+    if (this.kind === PROP) return this.ink(ix, iy, out);
     const { turf } = this.world;
     const { soil, deep, grass } = this.tones;
     const green = turf[iy * W + ix] || turf[(iy + 2) * W + ix]
@@ -90,13 +121,26 @@ export class Terrain3D {
     return out.copy(soil).lerp(deep, t).multiplyScalar(1.05 + wave * 2);
   }
 
+  // Quick look at the mask, to skip empty chunks.
+  holds(ox, oy) {
+    const { mask } = this.world;
+    const size = SPAN * this.cell + BLUR;
+    for (let y = Math.max(0, oy - BLUR); y < Math.min(H, oy + size); y += 3) {
+      for (let x = Math.max(0, ox - BLUR); x < Math.min(W, ox + size); x += 3) {
+        if (mask[y * W + x] === this.kind) return true;
+      }
+    }
+    return false;
+  }
+
   build(cx, cy) {
+    const CELL = this.cell;
     const n = SPAN + 3;
     const ox = cx * SPAN * CELL;
     const oy = cy * SPAN * CELL;
     const d = new Float32Array(n * n);
     let any = false;
-    for (let j = 0; j < n; j += 1) {
+    for (let j = 0; j < n && this.holds(ox, oy); j += 1) {
       for (let i = 0; i < n; i += 1) {
         const v = this.density(ox + (i - 1) * CELL, oy + (j - 1) * CELL);
         d[j * n + i] = v;
@@ -144,11 +188,13 @@ export class Terrain3D {
     };
     const cap = (p) => {
       const t = Math.min(1, Math.max(0, (p.d - 0.5) * 2));
-      const slope = 4 * BEVEL * (1 - t);
-      push(p, FRONT - BEVEL * (1 - t) ** 2, -slope * p.gx, slope * p.gy, 1, 1);
+      const slope = 4 * this.bevel * (1 - t);
+      push(p, this.front - this.bevel * (1 - t) ** 2, -slope * p.gx, slope * p.gy, 1, 1);
     };
+    const flat = this.plates(d, n, ox, oy, push);
     for (let j = 1; j <= SPAN; j += 1) {
       for (let i = 1; i <= SPAN; i += 1) {
+        if (flat.has(Math.floor((j - 1) / 4) * SPAN + Math.floor((i - 1) / 4))) continue;
         const k = j * n + i;
         const count = (d[k] > 0.5) + (d[k + 1] > 0.5)
           + (d[k + n] > 0.5) + (d[k + n + 1] > 0.5);
@@ -202,9 +248,40 @@ export class Terrain3D {
     this.group.add(mesh);
   }
 
+  // Deep inside the soil, one large plate replaces sixteen cells.
+  plates(d, n, ox, oy, push) {
+    const flat = new Set();
+    if (this.kind === PROP) return flat;
+    const { turf } = this.world;
+    const size = this.cell * 4;
+    for (let bj = 0; bj < SPAN / 4; bj += 1) {
+      for (let bi = 0; bi < SPAN / 4; bi += 1) {
+        const x = ox + bi * size;
+        const y = oy + bj * size;
+        let full = y > 0;
+        for (let j = 0; j <= 4 && full; j += 1) {
+          for (let i = 0; i <= 4 && full; i += 1) {
+            full = d[(bj * 4 + 1 + j) * n + bi * 4 + 1 + i] === 1
+              && !turf[(y + j * this.cell) * W + x + i * this.cell];
+          }
+        }
+        if (!full) continue;
+        flat.add(bj * SPAN + bi);
+        // A hair of overlap hides the seams with the finer cells.
+        const [a, b, c, e] = [
+          [x - 0.3, y - 0.3], [x + size + 0.3, y - 0.3],
+          [x + size + 0.3, y + size + 0.3], [x - 0.3, y + size + 0.3],
+        ].map(([px, py]) => ({ x: px, y: py }));
+        for (const p of [a, c, b, a, e, c]) push(p, this.front, 0, 0, 1, 1);
+      }
+    }
+    return flat;
+  }
+
   // Wall of the volume, from the bevel to the back.
   side(push, a, b) {
-    const z1 = FRONT - BEVEL;
+    const BACK_Z = this.back;
+    const z1 = this.front - this.bevel;
     const na = [-a.gx, a.gy];
     const nb = [-b.gx, b.gy];
     // Cross product of the edge with the depth axis gives the facing.
@@ -212,21 +289,19 @@ export class Terrain3D {
     const [p, q, np, nq] = facing > 0 ? [b, a, nb, na] : [a, b, na, nb];
     const shade = 0.72;
     push(p, z1, ...np, 0, 1);
-    push(p, BACK, ...np, 0, shade);
+    push(p, BACK_Z, ...np, 0, shade);
     push(q, z1, ...nq, 0, 1);
     push(q, z1, ...nq, 0, 1);
-    push(p, BACK, ...np, 0, shade);
-    push(q, BACK, ...nq, 0, shade);
+    push(p, BACK_Z, ...np, 0, shade);
+    push(q, BACK_Z, ...nq, 0, shade);
   }
 
   // Rebuilds the chunks touched since the last frame.
-  refresh() {
-    const { dirty } = this.world;
-    if (!dirty.length) return [];
+  refresh(dirty) {
     const touched = new Set();
-    const edge = BLUR + CELL * 2;
+    const edge = BLUR + this.cell * 2;
     for (const [x, y, w, h] of dirty) {
-      const size = SPAN * CELL;
+      const size = SPAN * this.cell;
       const cx1 = Math.floor((x + w + edge) / size);
       const cy1 = Math.floor((y + h + edge) / size);
       for (let cy = Math.floor((y - edge) / size); cy <= cy1; cy += 1) {
@@ -236,6 +311,5 @@ export class Terrain3D {
       }
     }
     for (const key of touched) this.build(...key.split(',').map(Number));
-    return dirty.splice(0);
   }
 }

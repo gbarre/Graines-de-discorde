@@ -854,9 +854,7 @@ function drawFx(c) {
   }
 }
 
-function drawShot(c, s) {
-  c.save();
-  c.translate(s.x, s.y);
+function countdown(c, s) {
   if (s.fuse !== undefined) {
     c.font = '900 15px Nunito, system-ui, sans-serif';
     c.textAlign = 'center';
@@ -867,11 +865,63 @@ function drawShot(c, s) {
     c.strokeText(n, 0, -20);
     c.fillText(n, 0, -20);
   }
+}
+
+function drawShot(c, s) {
+  c.save();
+  c.translate(s.x, s.y);
+  countdown(c, s);
   const grow = { grenade: 0.75, pepin: 0.8, pois: 0.85, noix: 0.8 }[s.id] || 1;
   c.scale(grow, grow);
   c.rotate(s.id === 'pois' ? Math.atan2(s.vy, s.vx) : s.spin);
   drawWeapon(c, s.id);
   c.restore();
+}
+
+// Names, aim and figures, laid flat over the 2.5D view. project gives the
+// screen position of a point of the level.
+export function drawOverlay(c, cam, vw, vh, dpr, project) {
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, vw, vh);
+  const z = cam.z;
+  // Everything is drawn in level units, pinned on the given point.
+  const pin = (o) => {
+    const p = project(o.x, o.y);
+    const k = dpr * z;
+    c.setTransform(k, 0, 0, k, dpr * p.x - o.x * k, dpr * p.y - o.y * k);
+  };
+  for (const u of G.units) {
+    if (u.hp <= 0) continue;
+    pin(u);
+    label(c, u, z);
+  }
+  for (const s of G.shots) {
+    pin(s);
+    c.save();
+    c.translate(s.x, s.y);
+    countdown(c, s);
+    c.restore();
+  }
+  if (G.active) {
+    pin(G.active);
+    drawAim(c, z);
+  }
+  for (const t of G.texts) {
+    pin(t);
+    drawText(c, t, z);
+  }
+  c.globalAlpha = 1;
+}
+
+function drawText(c, t, z) {
+  c.textAlign = 'center';
+  c.font = `900 ${22 / Math.min(1, z)}px Nunito, system-ui, sans-serif`;
+  c.globalAlpha = Math.min(1, t.life / 25);
+  c.lineWidth = 5;
+  c.strokeStyle = '#ffffff';
+  c.fillStyle = t.color;
+  c.strokeText(t.text, t.x, t.y);
+  c.fillText(t.text, t.x, t.y);
 }
 
 export function draw(c, cam, vw, vh, dpr) {
@@ -920,15 +970,6 @@ export function draw(c, cam, vw, vh, dpr) {
   drawWater(c, left, right, true);
   if (G.phase !== 'menu') for (const u of live) label(c, u, z);
   drawAim(c, z);
-  c.textAlign = 'center';
-  c.font = `900 ${22 / Math.min(1, z)}px Nunito, system-ui, sans-serif`;
-  for (const t of G.texts) {
-    c.globalAlpha = Math.min(1, t.life / 25);
-    c.lineWidth = 5;
-    c.strokeStyle = '#ffffff';
-    c.fillStyle = t.color;
-    c.strokeText(t.text, t.x, t.y);
-    c.fillText(t.text, t.x, t.y);
-  }
+  for (const t of G.texts) drawText(c, t, z);
   c.globalAlpha = 1;
 }

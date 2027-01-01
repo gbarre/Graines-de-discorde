@@ -7,6 +7,7 @@ export const SEA = 890;
 const CELL = 4;
 const SOIL = 1;
 const ROCK = 2; // never destroyed
+const PROP = 4; // pots and mushrooms, destroyed like soil
 
 export const THEMES = [
   {
@@ -348,8 +349,9 @@ export class World {
     }
     const px = c.getImageData(0, 0, W, H).data;
     for (let i = 0; i < W * H; i += 1) {
-      if (px[i * 4 + 3] > 128) this.mask[i] = 1;
+      if (px[i * 4 + 3] > 128 && !this.mask[i]) this.mask[i] = PROP;
     }
+    this.ink = px; // Colours of the scenery, for the 2.5D view.
     this.ctx.globalCompositeOperation = 'destination-over';
     this.ctx.drawImage(layer, 0, 0);
     this.ctx.globalCompositeOperation = 'source-over';
@@ -507,7 +509,7 @@ export class World {
       const x0 = Math.max(0, Math.ceil(x - half));
       const x1 = Math.min(W - 1, Math.floor(x + half));
       for (let i = iy * W + x0; i <= iy * W + x1; i += 1) {
-        if (this.mask[i] === SOIL) this.mask[i] = 0;
+        if (this.mask[i] === SOIL || this.mask[i] === PROP) this.mask[i] = 0;
       }
     }
     if (this.stone) {

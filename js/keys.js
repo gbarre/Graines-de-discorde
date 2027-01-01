@@ -7,6 +7,7 @@ const ARTILLERY = [
   ['Tab', 'Ouvrir l’arsenal'],
   ['1 … 0', 'Choisir une arme'],
   ['F', 'Régler la mèche'],
+  ['V', 'Passer de la 2D à la 2,5D'],
   ['Échap', 'Pause'],
   ['Souris', 'Glisser depuis son légume pour viser, ailleurs pour déplacer la vue'],
   ['Molette', 'Zoomer'],
@@ -29,7 +30,7 @@ const row = ([key, text]) => `<li><kbd>${key}</kbd><span>${text}</span></li>`;
 export function keyList(evacuation, story) {
   if (evacuation) return EVACUATION.map(row).join('');
   const list = ARTILLERY.slice();
-  if (story) list.splice(7, 0, ['R', 'Recommencer le niveau']);
+  if (story) list.splice(8, 0, ['R', 'Recommencer le niveau']);
   return list.map(row).join('');
 }
 
