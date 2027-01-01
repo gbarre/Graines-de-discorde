@@ -1,0 +1,275 @@
+// Evacuation levels. Map operations are those of the story levels.
+import { rebuild } from './evacgen.js';
+
+const level = (data) => ({
+  puzzle: true, goal: 'reach', gap: 80, theme: 0, ...data,
+  rules: [
+    `Mettre ${data.need} pousses à l’abri`,
+    `Sauver les ${data.total} pousses`,
+    `${data.par} ${data.par > 1 ? 'métiers donnés' : 'métier donné'} au plus`,
+  ],
+});
+
+export const EVAC = [
+  {
+    id: 'plancher', name: 'Sous le plancher', total: 8, need: 6, par: 1,
+    roles: { pioche: 2 }, hatch: [600, 480], exit: [1000, 700],
+    view: [430, 420, 1090, 800],
+    hint: 'La serre est juste en dessous. Un seul piocheur suffit à ouvrir le passage.',
+    map: [
+      ['land', [[430, 900], [460, 700], [1060, 700], [1090, 900]]],
+      ['dirt', 500, 560, 420, 40],
+      ['rock', 480, 440, 20, 160], ['rock', 920, 440, 20, 160],
+      ['rock', 460, 600, 20, 100], ['rock', 1040, 600, 20, 100],
+    ],
+  },
+  {
+    id: 'murs', name: 'Droit dans le mur', total: 10, need: 8, par: 2, theme: 3,
+    roles: { foreur: 3 }, hatch: [540, 560], exit: [1060, 650],
+    view: [430, 440, 1130, 780],
+    hint: 'Le foreur attend son mur : donnez-lui le métier quand vous voulez, il s’en servira au premier obstacle.',
+    map: [
+      ['land', [[430, 900], [460, 650], [1110, 650], [1140, 900]]],
+      ['rock', 460, 530, 20, 120], ['rock', 1090, 530, 20, 120],
+      ['dirt', 690, 510, 90, 140], ['dirt', 880, 510, 90, 140],
+    ],
+  },
+  {
+    id: 'gouffre', name: 'Au bord du gouffre', total: 10, need: 8, par: 2,
+    theme: 1, roles: { plante: 1, pioche: 1 }, hatch: [540, 440],
+    exit: [560, 650], view: [450, 380, 970, 800],
+    hint: 'Plantez le premier près du bord, faites piocher un autre, puis touchez le planté pour le déraciner.',
+    map: [
+      ['dirt', 480, 520, 400, 60], ['dirt', 480, 650, 420, 50],
+      ['rock', 470, 400, 20, 300], ['rock', 880, 582, 20, 118],
+    ],
+  },
+  {
+    id: 'pissenlits', name: 'Lâcher de pissenlits', total: 8, need: 7, par: 9,
+    theme: 4, roles: { planeur: 8, plante: 1 }, hatch: [520, 380],
+    exit: [1040, 700], view: [440, 340, 1110, 800], gap: 60,
+    hint: 'Le métier de planeur se garde : distribuez-le sur la tour, derrière un planté, avant le grand saut.',
+    map: [
+      ['land', [[640, 900], [660, 700], [1080, 700], [1110, 900]]],
+      ['dirt', 470, 450, 250, 40], ['rock', 460, 340, 20, 150],
+      ['rock', 1070, 600, 20, 100], ['rock', 660, 600, 20, 100],
+    ],
+  },
+  {
+    id: 'pont', name: 'Pont de bois', total: 10, need: 8, par: 3, theme: 2,
+    roles: { pont: 3, plante: 1 }, hatch: [520, 550], exit: [1040, 590],
+    view: [430, 440, 1120, 800],
+    hint: 'Retenez la troupe avec un planté. Le bâtisseur s’arrête après 14 planches : rendez-lui aussitôt son métier.',
+    map: [
+      ['land', [[430, 900], [460, 640], [700, 640], [712, 900]]],
+      ['land', [[850, 900], [862, 590], [1090, 590], [1120, 900]]],
+      ['rock', 460, 520, 20, 120], ['rock', 1070, 480, 20, 110],
+    ],
+  },
+  {
+    id: 'eclaireur', name: 'L’éclaireur', total: 8, need: 7, par: 2, theme: 3,
+    roles: { grimpeur: 1, planeur: 1 }, hatch: [560, 560], exit: [1040, 640],
+    view: [430, 420, 1120, 790],
+    bells: [[870, 626, 0]], gates: [{ x: 700, y: 580, w: 40, h: 60 }],
+    hint: 'Une seule pousse suffit pour ouvrir la porte, mais il lui faut deux métiers : monter, puis redescendre.',
+    map: [
+      ['land', [[430, 900], [460, 640], [1090, 640], [1120, 900]]],
+      ['rock', 460, 520, 20, 120], ['rock', 1070, 520, 20, 120],
+      ['rock', 700, 460, 40, 120],
+    ],
+  },
+  {
+    id: 'etages', name: 'À tous les étages', total: 12, need: 10, par: 2,
+    theme: 0, roles: { pioche: 2, foreur: 1 }, hatch: [560, 390],
+    exit: [540, 600], view: [440, 340, 1040, 720], gap: 60,
+    hint: 'Une dalle de pierre se cache sous une partie du plancher. Piochez tout à droite.',
+    map: [
+      ['dirt', 480, 460, 440, 30], ['rock', 480, 490, 280, 16],
+      ['dirt', 480, 600, 520, 50], ['dirt', 620, 506, 80, 94],
+      ['rock', 460, 340, 20, 310], ['rock', 920, 340, 20, 150],
+      ['rock', 1000, 490, 20, 160], ['rock', 940, 490, 80, 16],
+    ],
+  },
+  {
+    id: 'grande', name: 'La grande évacuation', total: 15, need: 11, par: 4,
+    theme: 1, roles: { plante: 1, pont: 2, pioche: 2, foreur: 2 },
+    hatch: [520, 410], exit: [1080, 650], view: [430, 340, 1150, 800], gap: 60,
+    hint: 'Un planté avant le trou, un pont vers l’îlot. Ensuite : vers le bas, puis tout droit.',
+    map: [
+      ['land', [[430, 900], [460, 500], [640, 500], [650, 900]]],
+      ['rock', 460, 380, 20, 120],
+      ['dirt', 730, 500, 190, 50], ['rock', 920, 420, 20, 130], ['dirt', 700, 650, 430, 60],
+      ['rock', 700, 580, 20, 130], ['dirt', 960, 560, 60, 90],
+      ['rock', 1120, 560, 20, 150],
+    ],
+  },
+  {
+    id: 'lacets', name: 'En lacets', total: 12, need: 10, par: 2, theme: 3,
+    roles: { pioche: 3 }, hatch: [600, 370], exit: [700, 680],
+    view: [440, 320, 960, 740], gap: 60,
+    hint: 'La terre nue est à droite au premier étage, à gauche au deuxième.',
+    map: [
+      ['dirt', 480, 440, 440, 26], ['rock', 480, 466, 300, 14],
+      ['dirt', 480, 560, 440, 26], ['rock', 620, 586, 300, 14],
+      ['dirt', 480, 680, 440, 50],
+      ['rock', 460, 320, 20, 410], ['rock', 920, 320, 20, 410],
+    ],
+  },
+  {
+    id: 'corniche', name: 'La corniche', total: 10, need: 9, par: 3, theme: 1,
+    roles: { pont: 3, plante: 1 }, hatch: [530, 560], exit: [1000, 570],
+    view: [430, 440, 1100, 780],
+    hint: 'Deux escaliers à la suite, commencés assez loin de la falaise. Retenez les autres : sous l’escalier, ils seraient coincés.',
+    map: [
+      ['land', [[430, 900], [460, 650], [1060, 650], [1090, 900]]],
+      ['rock', 460, 500, 20, 150], ['rock', 800, 570, 260, 110],
+      ['rock', 1050, 450, 20, 120],
+    ],
+  },
+  {
+    id: 'paliers', name: 'Par paliers', total: 10, need: 8, par: 2, theme: 4,
+    roles: { plante: 1, pioche: 1, planeur: 1 }, hatch: [530, 350],
+    exit: [960, 690], view: [450, 300, 1060, 780],
+    hint: 'Du bord de la tour, c’est trop haut. Passez plutôt par la corniche cachée juste dessous.',
+    map: [
+      ['dirt', 480, 420, 280, 30], ['dirt', 560, 550, 130, 30],
+      ['dirt', 560, 690, 460, 60], ['rock', 460, 300, 20, 150],
+      ['rock', 540, 480, 20, 270], ['rock', 1010, 590, 20, 160],
+    ],
+  },
+  {
+    id: 'passoire', name: 'La passoire', total: 12, need: 10, par: 3, theme: 2,
+    roles: { plante: 1, pont: 3 }, hatch: [510, 510], exit: [1050, 600],
+    view: [430, 440, 1120, 800], gap: 60,
+    hint: 'La même pousse peut bâtir les deux ponts pendant que le planté retient les autres.',
+    map: [
+      ['land', [[430, 900], [460, 600], [640, 600], [644, 900]]],
+      ['dirt', 700, 600, 130, 300],
+      ['land', [[890, 900], [894, 600], [1090, 600], [1120, 900]]],
+      ['rock', 460, 470, 20, 130], ['rock', 1075, 470, 20, 130],
+    ],
+  },
+  {
+    id: 'verrous', name: 'Double verrou', total: 10, need: 9, par: 2, theme: 0,
+    roles: { grimpeur: 1, foreur: 1, planeur: 1 }, hatch: [540, 560],
+    exit: [1090, 640], view: [430, 440, 1160, 780],
+    bells: [[790, 626, 0], [960, 626, 1]],
+    gates: [{ x: 680, y: 580, w: 40, h: 60 }, { x: 1010, y: 580, w: 30, h: 60 }],
+    hint: 'Le grimpeur ouvre la voie tout seul. Il reste un mur de terre pour les autres.',
+    map: [
+      ['land', [[430, 900], [460, 640], [1130, 640], [1160, 900]]],
+      ['rock', 460, 500, 20, 140], ['rock', 1115, 480, 20, 160],
+      ['rock', 680, 520, 40, 60], ['rock', 1010, 510, 30, 70],
+      ['dirt', 840, 515, 70, 125],
+    ],
+  },
+  {
+    id: 'pots', name: 'Deux pots', total: 12, need: 10, par: 4, theme: 3,
+    roles: { foreur: 2, pont: 2, plante: 1 }, hatch: [500, 600],
+    hatch2: [1110, 600, -1], exit: [770, 700], view: [430, 460, 1180, 820],
+    hint: 'À gauche, un mur. À droite, un trou puis un mur : retenez cette troupe-là le temps du pont.',
+    map: [
+      ['land', [[430, 900], [460, 700], [940, 700], [944, 900]]],
+      ['land', [[996, 900], [1000, 700], [1150, 700], [1180, 900]]],
+      ['rock', 460, 540, 20, 160], ['rock', 1135, 540, 20, 160],
+      ['dirt', 620, 580, 60, 120], ['dirt', 850, 580, 50, 120],
+      ['rock', 926, 680, 12, 24],
+    ],
+  },
+  {
+    id: 'dalle', name: 'Sous la dalle', total: 12, need: 10, par: 2, theme: 1,
+    roles: { pioche: 2, foreur: 2 }, hatch: [700, 410], exit: [545, 640],
+    view: [460, 340, 960, 740], gap: 60,
+    hint: 'La dalle arrête le piocheur pile à la bonne hauteur. Faites percer celui qui regarde vers la gauche.',
+    map: [
+      ['dirt', 500, 500, 420, 200], ['rock', 500, 640, 420, 16],
+      ['hole', 510, 590, 90, 50], ['rock', 480, 380, 20, 320],
+      ['rock', 920, 380, 20, 320],
+    ],
+  },
+  {
+    id: 'sesame', name: 'Sésame', total: 12, need: 9, par: 4, theme: 4,
+    roles: { grimpeur: 1, pont: 2, plante: 1, foreur: 1 }, hatch: [540, 560],
+    exit: [1110, 640], view: [430, 440, 1180, 800], gap: 60,
+    bells: [[752, 626, 0]], gates: [{ x: 690, y: 580, w: 30, h: 60 }],
+    hint: 'Réservez le métier de bâtisseur au grimpeur pendant sa chute, et plantez quelqu’un avant le trou.',
+    map: [
+      ['land', [[430, 900], [460, 640], [860, 640], [864, 900]]],
+      ['land', [[920, 900], [924, 640], [1150, 640], [1180, 900]]],
+      ['rock', 460, 500, 20, 140], ['rock', 690, 520, 30, 60],
+      ['rock', 1135, 500, 20, 140], ['dirt', 1010, 520, 50, 120],
+      ['rock', 926, 620, 12, 24],
+    ],
+  },
+  {
+    id: 'echangeur', name: 'L’échangeur', total: 16, need: 12, par: 5,
+    theme: 2, roles: { pioche: 1, foreur: 2, pont: 2, plante: 1 },
+    hatch: [540, 390], hatch2: [1000, 540, -1], exit: [1010, 720],
+    view: [440, 320, 1100, 800], gap: 60,
+    hint: 'Les deux troupes se rejoignent au milieu. Gardez le planté et le pont pour le dernier étage.',
+    map: [
+      ['dirt', 480, 470, 580, 26], ['rock', 480, 496, 360, 14],
+      ['dirt', 610, 600, 450, 30], ['dirt', 660, 510, 60, 90],
+      ['dirt', 480, 720, 200, 180], ['dirt', 740, 720, 320, 180],
+      ['rock', 460, 330, 20, 570], ['rock', 1060, 330, 20, 570],
+    ],
+  },
+  {
+    id: 'wagon', name: 'Le dernier wagon', total: 20, need: 16, par: 3,
+    theme: 0,
+    roles: { grimpeur: 1, pioche: 2, foreur: 2, plante: 1, planeur: 2 },
+    hatch: [540, 380], exit: [1090, 700], view: [440, 300, 1170, 800], gap: 50,
+    bells: [[712, 446, 0]], gates: [{ x: 640, y: 405, w: 30, h: 55 }],
+    hint: 'L’éclaireur qui ouvre la porte peut aussi creuser la sortie. Regardez ce qu’il y a sous la plateforme.',
+    map: [
+      ['dirt', 480, 460, 330, 30], ['rock', 480, 490, 210, 14],
+      ['rock', 460, 320, 20, 184], ['rock', 640, 335, 30, 70],
+      ['dirt', 690, 590, 95, 30], ['dirt', 660, 700, 480, 60],
+      ['rock', 660, 504, 20, 256], ['dirt', 950, 590, 60, 110],
+      ['rock', 1135, 590, 20, 170],
+    ],
+  },
+].map(level);
+
+// Levels found by the generator, cleared by its robot, then selected:
+// name, seed, rank, attempt, par.
+const FOUND = [
+  ['Ça pique !', 't0-8', 0, 0, 3],
+  ['Gare aux orties', 't0-7', 0, 0, 4],
+  ['Le premier faux pas', 't1-27', 1, 0, 4],
+  ['L’escalier de service', 't1-7', 1, 0, 4],
+  ['La cave à légumes', 't1-46', 1, 0, 5],
+  ['Les bottes trouées', 't1-67', 1, 0, 11],
+  ['Coup de bêche', 't1-5', 1, 0, 7],
+  ['Le jardinier distrait', 't1-29', 1, 0, 7],
+  ['Double fond', 't1-21', 1, 0, 4],
+  ['La trappe', 't1-0', 1, 0, 4],
+  ['Terre de bruyère', 't1-3', 1, 0, 5],
+  ['Le compost agité', 't1-57', 1, 0, 6],
+  ['L’envers du potager', 't1-16', 1, 0, 4],
+  ['Un radis peut en cacher un autre', 't1-14', 1, 0, 6],
+  ['Le sous-sol du sous-sol', 't1-13', 1, 0, 12],
+  ['La taupe avait raison', 't1-70', 1, 0, 12],
+  ['Terre ingrate', 't2-59', 2, 0, 12],
+  ['Sens interdit', 't2-31', 2, 0, 7],
+  ['Le grand repiquage', 't2-17', 2, 0, 14],
+  ['Main verte exigée', 't2-39', 2, 0, 10],
+  ['Racines et conséquences', 't2-85', 2, 0, 15],
+  ['Rien ne pousse droit', 't2-30', 2, 0, 10],
+  ['La tranchée', 't2-47', 2, 0, 11],
+  ['Semis en détresse', 't2-62', 2, 0, 14],
+  ['Le verger englouti', 't3-64', 3, 0, 13],
+  ['Des étages sans ascenseur', 't3-85', 3, 0, 13],
+  ['Mauvaise graine', 't3-69', 3, 0, 9],
+  ['La descente aux oignons', 't3-20', 3, 0, 16],
+  ['Ortie, sortie interdite', 't3-67', 3, 0, 13],
+  ['Le labour des titans', 't3-24', 3, 0, 11],
+  ['Dernière récolte', 't3-33', 3, 0, 9],
+  ['Le printemps des radis', 't3-30', 3, 0, 13],
+];
+EVAC.push(...FOUND.map(rebuild));
+
+export const PARTS = [
+  ['Premières pousses', 0], ['Grands travaux', 8], ['Mauvaises herbes', 18],
+  ['Double fond', 26], ['Terre ingrate', 34], ['Les profondeurs', 42],
+];

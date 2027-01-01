@@ -1,0 +1,59 @@
+# Graines de discorde
+
+Jeu de navigateur au potager : des radis, des navets et beaucoup trop
+d'explosifs. Il se joue au clavier, à la souris ou au doigt.
+
+**Jouer :** <https://gbarre.github.io/Graines-de-discorde/>
+
+## Modes de jeu
+
+- **Partie libre** : artillerie au tour par tour sur un terrain destructible,
+  contre l'ordinateur ou à deux sur le même écran.
+- **Histoire** : 14 niveaux, entre puzzles et batailles, pour découvrir les
+  armes.
+- **Évacuation** : 50 niveaux où l'on distribue des métiers à une troupe qui
+  avance toute seule, puis un mode sans fin.
+
+## Graines
+
+Une graine est un simple texte, comme `courge-88`. La même graine redonne
+toujours le même niveau. En partie libre, elle s'ajoute à l'adresse, ce qui
+permet de partager un terrain :
+
+```text
+https://gbarre.github.io/Graines-de-discorde/#courge-88
+```
+
+La progression est enregistrée dans le navigateur. Elle ne suit pas d'un
+appareil à l'autre.
+
+## Développement
+
+Le jeu est en HTML, CSS et modules JavaScript, sans étape de construction.
+Node.js ne sert qu'au serveur local et aux contrôles.
+
+```bash
+npm ci
+npm start      # http://localhost:8080
+npm run lint
+npm test       # nécessite Google Chrome
+```
+
+| Fichier | Rôle |
+| --- | --- |
+| `js/main.js` | Menus, commandes, caméra et boucle principale |
+| `js/game.js` | Règles, physique et armes |
+| `js/world.js` | Terrain : génération, dessin et destruction |
+| `js/render.js` | Dessin des personnages, des décors et des effets |
+| `js/ai.js` | Adversaire ordinateur |
+| `js/story.js`, `js/storyui.js` | Mode histoire |
+| `js/evac.js`, `js/evacui.js` | Mode Évacuation |
+| `js/evaclevels.js` | Niveaux d'évacuation |
+| `js/evacgen.js` | Générateur de niveaux et robot qui les vérifie |
+| `js/rng.js`, `js/audio.js` | Hasard à graine et sons |
+
+## Publication
+
+GitHub Pages sert directement la branche `main`. À chaque push, l'action
+**Contrôle** vérifie le code et fait rejouer les niveaux générés par le robot.
+Elle signale les erreurs mais ne bloque pas la mise en ligne.

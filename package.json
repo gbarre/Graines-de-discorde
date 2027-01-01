@@ -1,0 +1,21 @@
+{
+  "name": "graines-de-discorde",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tests/serve.js",
+    "lint": "eslint . && markdownlint-cli2 \"*.md\"",
+    "test": "node tests/levels.js"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "markdownlint-cli2": "^0.25.0",
+    "playwright-core": "^1.66.1"
+  },
+  "overrides": {
+    "katex": "0.19.8"
+  }
+}

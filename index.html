@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Graines de discorde</title>
+<meta name="claude:search" content="Jeu d'artillerie au tour par tour dans un potager, dans l'esprit de Worms : des radis affrontent des navets sur un terrain destructible. Mode histoire de 14 niveaux avec puzzles et armes à découvrir, mode Évacuation de 50 niveaux et sans fin dans l'esprit de Lemmings, ou partie libre sur un niveau généré par une graine, contre l'ordinateur ou à deux, au clavier ou au tactile.">
+<meta name="description" content="Jeu d’artillerie et de réflexion au potager : radis contre navets, mode histoire, évacuations façon Lemmings et niveaux générés par une graine.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chango&family=Nunito:wght@600;800;900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="in-menu">
+<canvas id="view" aria-label="Terrain de jeu"></canvas>
+
+<form id="form" autocomplete="off">
+  <header>
+    <h1>Graines de discorde</h1>
+    <p>Radis contre navets, à l’artillerie lourde.</p>
+  </header>
+  <div class="modes">
+    <button type="button" id="open-story"><b>Histoire</b><small id="story-hint"></small></button>
+    <button type="button" id="open-evac"><b>Évacuation</b><small id="evac-hint"></small></button>
+  </div>
+  <h2>Partie libre</h2>
+  <div class="field">
+    <label for="seed">Graine du niveau</label>
+    <div class="row">
+      <input id="seed" maxlength="28" spellcheck="false" autocapitalize="off">
+      <button type="button" id="dice">Au hasard</button>
+      <button type="button" id="copy">Copier</button>
+    </div>
+    <p class="variety"><span id="kind"></span> · <span id="mood"></span></p>
+  </div>
+  <fieldset>
+    <legend>Adversaire</legend>
+    <label><input type="radio" id="m-cpu" name="mode" value="cpu"><span>Ordinateur</span></label>
+    <label><input type="radio" id="m-duo" name="mode" value="duo"><span>À deux, même écran</span></label>
+  </fieldset>
+  <fieldset id="level-row">
+    <legend>Niveau de l’ordinateur</legend>
+    <label><input type="radio" id="l-1" name="level" value="facile"><span>Facile</span></label>
+    <label><input type="radio" id="l-2" name="level" value="moyen"><span>Moyen</span></label>
+    <label><input type="radio" id="l-3" name="level" value="difficile"><span>Difficile</span></label>
+  </fieldset>
+  <fieldset>
+    <legend>Légumes par équipe</legend>
+    <label><input type="radio" id="s-2" name="size" value="2"><span>2</span></label>
+    <label><input type="radio" id="s-3" name="size" value="3"><span>3</span></label>
+    <label><input type="radio" id="s-4" name="size" value="4"><span>4</span></label>
+    <label><input type="radio" id="s-5" name="size" value="5"><span>5</span></label>
+  </fieldset>
+  <button type="submit" id="play" class="main">Semer la discorde</button>
+  <details>
+    <summary>Comment jouer</summary>
+    <p><b>Au clavier :</b> ← → marcher, ↑ ↓ viser, Entrée sauter, Espace maintenu pour doser puis tirer, Tab pour l’arsenal, 1 à 0 pour une arme, F pour la mèche, R pour recommencer un niveau d’histoire, Échap pour la pause.</p>
+    <p><b>Au doigt ou à la souris :</b> glissez depuis votre légume pour viser, ailleurs pour déplacer la vue. Pincez ou utilisez la molette pour zoomer.</p>
+    <p><b>Règles :</b> 45 secondes par tour, puis 3 secondes pour se mettre à l’abri. Tomber dans la mare est fatal. Au 20<sup>e</sup> tour, l’eau monte.</p>
+  </details>
+</form>
+
+<div id="hud">
+  <div class="team t0"><b>Radis <span id="sum0"></span></b><div class="bar"><i id="hp0"></i></div></div>
+  <div class="aim"><small id="tag"></small><b id="aim-text"></b><small id="stock"></small></div>
+  <div class="clock"><output id="time"></output><div id="wind" role="img"><i id="wind-bar"></i></div><small>Vent</small></div>
+  <div class="team t1"><b>Navets <span id="sum1"></span></b><div class="bar"><i id="hp1"></i></div></div>
+  <button type="button" id="retry" aria-label="Recommencer le niveau"><svg viewBox="0 0 24 24"><path d="M12 5V1.5L6.5 6.5 12 11.5V8a5.5 5.5 0 1 1-5.5 5.5h-3A8.5 8.5 0 1 0 12 5z"/></svg></button>
+  <button type="button" id="stop" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+</div>
+
+<div id="ev-top">
+  <div class="ev-info"><small id="ev-name"></small><b id="ev-saved"></b><small id="ev-rest"></small></div>
+  <button type="button" id="ev-pause" aria-label="Figer le temps"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+  <button type="button" id="ev-fast" aria-label="Accélérer"><svg viewBox="0 0 24 24"><path d="M3 5l9 7-9 7zM12 5l9 7-9 7z"/></svg></button>
+  <button type="button" id="ev-retry" aria-label="Recommencer le niveau"><svg viewBox="0 0 24 24"><path d="M12 5V1.5L6.5 6.5 12 11.5V8a5.5 5.5 0 1 1-5.5 5.5h-3A8.5 8.5 0 1 0 12 5z"/></svg></button>
+  <button type="button" id="ev-menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 6h16v2.5H4zM4 11h16v2.5H4zM4 16h16v2.5H4z"/></svg></button>
+</div>
+<div id="ev-low">
+  <p id="ev-frozen" hidden>Temps figé : touchez une pousse pour lui donner un métier</p>
+  <button type="button" id="ev-stop" class="main" hidden>Terminer</button>
+  <div id="jobs" role="group" aria-label="Métiers"></div>
+</div>
+
+<div id="toast" role="status"></div>
+
+<div id="pad">
+  <div class="moves">
+    <button type="button" data-key="left" aria-label="Aller à gauche"><svg viewBox="0 0 24 24"><path d="M16 4v16L5 12z"/></svg></button>
+    <button type="button" data-key="right" aria-label="Aller à droite"><svg viewBox="0 0 24 24"><path d="M8 4v16l11-8z"/></svg></button>
+    <button type="button" data-key="jump" class="jump">Saut</button>
+  </div>
+  <div class="arms">
+    <button type="button" id="fuse"></button>
+    <button type="button" id="weapon" aria-label="Ouvrir l’arsenal"><canvas id="weapon-icon" aria-hidden="true"></canvas><span id="weapon-name"></span></button>
+    <button type="button" data-key="fire" class="fire">Feu</button>
+  </div>
+</div>
+
+<section id="arsenal" aria-label="Arsenal" hidden>
+  <div class="head"><h2>Arsenal</h2><button type="button" id="skip">Passer le tour</button><button type="button" id="close">Fermer</button></div>
+  <div id="weapons"></div>
+</section>
+
+<section id="pause" class="veil" role="dialog" aria-label="Pause" hidden>
+  <div class="card">
+    <h2>Pause</h2>
+    <ul id="pause-rules" class="rules"></ul>
+    <button type="button" id="resume" class="main">Reprendre</button>
+    <button type="button" id="hint">Un indice</button>
+    <button type="button" id="mute" aria-pressed="false">Couper le son</button>
+    <button type="button" id="restart">Recommencer</button>
+    <button type="button" id="pause-menu">Retour au sachet</button>
+  </div>
+</section>
+
+<section id="over" class="veil" role="dialog" aria-label="Fin de partie" hidden>
+  <div class="card">
+    <canvas id="champion" aria-hidden="true"></canvas>
+    <h2 id="result"></h2>
+    <div id="stats"></div>
+    <p>Graine : <b id="over-seed"></b></p>
+    <button type="button" id="again" class="main">Revanche, même graine</button>
+    <button type="button" id="other">Nouvelle graine</button>
+    <div class="pair"><button type="button" id="over-copy">Copier la graine</button><button type="button" id="over-menu">Menu</button></div>
+  </div>
+</section>
+
+<section id="story" aria-label="Choix du niveau" hidden>
+  <header><div>
+    <h2 id="story-title"></h2>
+    <p id="story-sum"></p>
+  </div><button type="button" id="story-back">Retour</button><button type="button" id="story-play" class="main">Continuer</button></header>
+  <div id="chapters"></div>
+</section>
+
+<div id="wait" class="veil" role="status" hidden><p class="card">Le robot teste le terrain…</p></div>
+
+<section id="talk" role="dialog" aria-label="Dialogue" hidden>
+  <canvas id="talk-face" aria-hidden="true"></canvas>
+  <div><b id="talk-name"></b><p id="talk-text"></p></div>
+  <div class="pair"><button type="button" id="talk-skip">Passer</button><button type="button" id="talk-next" class="main"></button></div>
+</section>
+
+<section id="end" class="veil" role="dialog" aria-label="Fin du niveau" hidden>
+  <div class="card">
+    <h2 id="end-title"></h2>
+    <ul id="end-rules" class="rules"></ul>
+    <p id="end-hint"></p>
+    <button type="button" id="end-next" class="main">Niveau suivant</button>
+    <button type="button" id="end-retry">Recommencer</button>
+    <button type="button" id="end-map">Carte des niveaux</button>
+  </div>
+</section>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
